@@ -43,3 +43,6 @@ book-wide sweeps and blind comparisons.
 - Compare two versions blind using random labels, no description of the change,
   randomized order and ties allowed. A primed comparison once returned a unanimous
   verdict that proved nothing.
+- Run a blind comparison on condensed or removed passages before merging them; related
+  cuts can share one comparison, with each deletion shown in its surrounding passage.
+  Comparing before merging avoids rework.
