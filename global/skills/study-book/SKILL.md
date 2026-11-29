@@ -24,7 +24,8 @@ below.
    designs and labs.
 3. **Strong models gate, cheaper ones filter.** Cheap fact-checkers missed must-fix
    errors in new prose every round. A strong reviewer checks risky designs before you
-   build them and gates every new section and guarantee. For judgment work such as
+   build them and gates every new or condensed section and every guarantee, because
+   condensing turns conditional claims into absolute ones. For judgment work such as
    recurring ideas and their names, run a strong pass beside the cheap one so the cheap
    sweep doesn't anchor the answer.
 4. **Fix the class, not the instance.** Name each finding's class and search for
@@ -73,6 +74,9 @@ below.
   in a back-of-book index, and keep a recurring model only if every reuse compares it
   to the new case.
 - Label every linked heading from the start and point glossary entries at sections.
+  A glossary entry that overlaps an entry in a reference section, such as a pattern
+  catalogue, keeps a one-sentence definition before its pointer, because a bare pointer
+  leaves the reader with nothing at lookup.
 - If the book rates options, name labels after their test, never praise words, state
   each label's rule before the first entry, and have every rating say when it holds and
   what evidence would change it.
