@@ -29,7 +29,8 @@ Put this run's files in `~/.cache/agent-config/t3-insights/<UTC date>/`. Title e
 this one.
 
 * **This machine.** Run `python3 <this skill's dir>/extract.py --since <start> --until <end> --out <run
-  dir>/local.json`. `--since` takes `7d`, `14d` or an ISO timestamp.
+  dir>/local.json`. `--since` takes `7d` or `14d` (counted back from `--until`) or the machine's marker
+  timestamp.
 * **Linked machines.** Call `t3_environment_links`. For each reachable one, start one child with
   `delegate_task` (`target.environmentId` set, title `t3-insights: gather <label>`) on the first low-cost
   worker in the Model selection table. On a quota failure, retry once on the next low-cost row. If none can
@@ -41,9 +42,10 @@ this one.
   push.
 * **Child brief.** Tell the child to run this exact command and reply with its stdout verbatim in one
   fenced `json` block, or with the error, and not to filter, summarize or judge it:
-  `f=$(mktemp) && curl -fsSL <url> -o "$f" && python3 "$f" --since <start> --until <end> --max-chars 60000`.
-  `--max-chars` makes the extractor trim its own output (oldest records first, noted under
-  `machine.trimmed`) so the child can relay it whole. Save each reply to `<run dir>/<label>.json`.
+  `script=$(curl -fsSL <url>) && python3 -c "$script" --since <start> --until <end> --max-chars 60000`.
+  A failed download stops the command, and nothing is left on disk. `--max-chars` makes the extractor trim its
+  own output (oldest records first, counted under `machine.trimmed`) so the child can relay it whole.
+  Save each reply to `<run dir>/<label>.json`.
 * **Schema errors.** The extractor exits non-zero with `unsupported T3 schema` when T3's database changed.
   Report it for that machine and carry on with the others; fixing `extract.py` is a separate task.
 

@@ -35,10 +35,10 @@ SKILL_FILE = re.compile(r'skills/([\w.-]+)/SKILL\.md')
 READ_COMMAND = re.compile(r'(?:^|[;&|(\'"]\s*|\s)(?:cat|sed|head|less|bat|nl)\s[^;&|]*skills/([\w.-]+)/SKILL\.md')
 
 
-def parse_time(value, now):
+def parse_time(value, base):
     match = re.fullmatch(r'(\d+)d', value)
     if match:
-        return now - timedelta(days=int(match.group(1)))
+        return base - timedelta(days=int(match.group(1)))
     parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
@@ -140,9 +140,20 @@ def extract(db, since, until, environment_id, top):
 
     # Leave out every thread a t3-insights run touched, so a run never mines itself: threads
     # that loaded the skill, the delegates it titles 't3-insights: …' (on linked machines too,
-    # where the skill isn't loaded), and all their descendants.
+    # where the skill isn't loaded), and all their descendants. Loads are searched across all
+    # time, not just the window, because an insights thread can keep running past it; the
+    # LIKE prefilter keeps that scan to a few seconds on a multi-GB database.
     seeds = {t for t, info in threads.items() if (info['title'] or '').startswith(SKILL)}
-    seeds |= {thread_id for thread_id, kind, tool, data, _, _ in items if skill_loaded(kind, tool, data) == SKILL}
+    seeds |= {
+        thread_id
+        for thread_id, kind, tool, data in db.execute(
+            "SELECT thread_id, type, json_extract(payload_json, '$.toolName'), json_extract(payload_json, '$.input')"
+            " FROM orchestration_v2_projection_turn_items WHERE type IN ('dynamic_tool', 'command_execution')"
+            ' AND payload_json LIKE ?',
+            (f'%{SKILL}%',),
+        )
+        if skill_loaded(kind, tool, data) == SKILL
+    }
     excluded = descendants(threads, seeds)
 
     # Thread details live once in 'threads'; entries refer to them by id, which keeps
@@ -228,7 +239,8 @@ def extract(db, since, until, environment_id, top):
 
     failed = Counter(f['thread'] for f in failures)
     said = Counter(m['thread'] for m in human)
-    churn = sorted(set(said) | set(failed), key=lambda t: (said[t] + 2 * failed[t], runs[t]), reverse=True)
+    # Thread id breaks ties, so the same evidence always yields the same deep dives.
+    churn = sorted(set(said) | set(failed), key=lambda t: (-(said[t] + 2 * failed[t]), -runs[t], t))
     candidates = [
         {**where(t), 'human_messages': said[t], 'failed_runs': failed[t], 'runs': runs[t]}
         for t in churn[:top]
@@ -277,32 +289,32 @@ def fit(digest, max_chars):
     Drops context first, then shortens messages, then drops the oldest messages and failures.
     The judge can still read any thread in full through T3.
     """
-    dropped = Counter()
     steps = [
         lambda: [m.pop('previous_assistant', None) for m in digest['human_messages']],
         lambda: [m.update(text=clip(m['text'], 300)) for m in digest['human_messages']],
     ]
-    while len(render(digest)) > max_chars:
+    trimmed = {'human_messages': 0, 'failures': 0}
+
+    def size():
+        # The printed digest, trailing newline included.
+        return len(render(digest)) + 1
+
+    while size() > max_chars:
+        digest['machine']['trimmed'] = trimmed
         if steps:
             steps.pop(0)()
-            dropped['shortened'] = 1
         else:
             # Both lists are in time order; drop whichever record is older, so the
             # digest keeps a recent slice of each instead of losing one list entirely.
             lists = [k for k in ('human_messages', 'failures') if digest[k]]
             if not lists:
-                break
+                sys.exit(f'extract: digest cannot fit in {max_chars} characters even without records')
             oldest = min(lists, key=lambda k: digest[k][0]['at'])
             digest[oldest].pop(0)
-            dropped[oldest] += 1
+            trimmed[oldest] += 1
         referenced = {r['thread'] for key in ('human_messages', 'failures', 'deep_dive_candidates')
                       for r in digest[key]}
         digest['threads'] = {k: v for k, v in digest['threads'].items() if k in referenced}
-    if dropped:
-        digest['machine']['trimmed'] = {
-            'oldest_human_messages_dropped': dropped['human_messages'],
-            'oldest_failures_dropped': dropped['failures'],
-        }
     return digest
 
 
@@ -310,7 +322,7 @@ def main():
     # Exit quietly when piped into head and the like.
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--since', default='7d', help='Nd (days back) or an ISO timestamp')
+    parser.add_argument('--since', default='7d', help='Nd (days before --until) or an ISO timestamp')
     parser.add_argument('--until', help='ISO timestamp, default now')
     parser.add_argument('--db', type=Path, default=T3 / 'statev2.sqlite')
     parser.add_argument('--environment-id', help='default: this machine\'s T3 environment id')
@@ -319,9 +331,11 @@ def main():
     parser.add_argument('--out', type=Path, help='write here instead of stdout')
     args = parser.parse_args()
 
+    # A relative start counts back from the window's end, not this machine's clock, so
+    # every machine given the same --until covers the same window.
     now = datetime.now(timezone.utc)
-    since = parse_time(args.since, now)
     until = parse_time(args.until, now) if args.until else now
+    since = parse_time(args.since, until)
     environment_id = args.environment_id
     if not environment_id:
         id_file = args.db.parent / 'environment-id'

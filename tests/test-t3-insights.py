@@ -51,9 +51,9 @@ class Fixture:
             self.item(thread_id, 'error', {'failure': {'class': reason, 'message': 'limit'}}, run_id)
         return run_id
 
-    def item(self, thread_id, kind, payload, run_id=None):
+    def item(self, thread_id, kind, payload, run_id=None, at=IN):
         self.db.execute('INSERT INTO orchestration_v2_projection_turn_items VALUES (?, ?, ?, ?, ?, ?)',
-                        (self.id(), thread_id, run_id, kind, IN, json.dumps(payload)))
+                        (self.id(), thread_id, run_id, kind, at, json.dumps(payload)))
 
     def close(self):
         self.db.commit()
@@ -114,7 +114,9 @@ class Extract(unittest.TestCase):
         self.fx.thread('codex-run')
         self.fx.thread('t3-insights: gather msi-dux')
         self.fx.thread('other')
-        self.fx.item('insights', 'dynamic_tool', {'toolName': 'skill', 'input': {'id': 't3-insights'}})
+        # Loaded before the window opens; the thread keeps running into it.
+        self.fx.item('insights', 'dynamic_tool', {'toolName': 'skill', 'input': {'id': 't3-insights'}},
+                     at='2026-11-01T00:00:00.000Z')
         self.fx.item('codex-run', 'command_execution',
                      {'input': "/bin/bash -lc 'sed -n 1,200p ~/.agents/skills/t3-insights/SKILL.md'"})
         threads = ('insights', 'child', 'grandchild', 'codex-run', 't3-insights: gather msi-dux', 'other')
@@ -148,10 +150,24 @@ class Extract(unittest.TestCase):
             self.fx.db.execute('INSERT INTO orchestration_v2_projection_runs VALUES (?, ?, ?, ?, ?, ?)',
                                (f'r{hour}', 't', 'prov', 'failed', at, '{}'))
         result, digest = self.extract('--max-chars', '3000')
-        self.assertLessEqual(len(result.stdout), 3001)
+        self.assertLessEqual(len(result.stdout), 3000)
         self.assertTrue(digest['human_messages'] and digest['failures'])
         self.assertEqual(digest['human_messages'][-1]['at'], '2026-11-29T19:00:00.000Z')
-        self.assertGreater(digest['machine']['trimmed']['oldest_human_messages_dropped'], 0)
+        self.assertGreater(digest['machine']['trimmed']['human_messages'], 0)
+
+    def test_fails_when_the_digest_cannot_fit(self):
+        self.fx.thread('t')
+        self.fx.message('t', 'user', 'hi', createdBy='user')
+        result, _ = self.extract('--max-chars', '50')
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_relative_start_counts_back_from_the_window_end(self):
+        result = subprocess.run(
+            [sys.executable, EXTRACT, '--db', self.path, '--environment-id', 'env',
+             '--since', '7d', '--until', '2026-11-30T00:00:00Z'],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(json.loads(result.stdout)['machine']['since'], '2026-11-23T00:00:00.000Z')
 
     def test_fails_loudly_on_an_unknown_schema(self):
         self.fx.db.execute('ALTER TABLE orchestration_v2_projection_runs DROP COLUMN requested_at')
