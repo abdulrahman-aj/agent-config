@@ -70,9 +70,10 @@ below.
   exercises, answer prompts before looking, expect it to feel hard, and return to the
   questions after a gap.
 - If core principles recur across chapters, introduce each unnamed in context, compare
-  cases to name it on a later meeting, record where each is first met, named and reused
-  in a back-of-book index, and keep a recurring model only if every reuse compares it
-  to the new case.
+  cases to name it on a later meeting, and record where each is first met, named and
+  reused in a back-of-book index, checked mechanically so every reuse comes after its
+  naming chapter. Keep a recurring model only if every reuse compares it to the new
+  case; past about four reuses per chapter they read as slogans.
 - Label every linked heading from the start and point glossary entries at sections.
   A glossary entry that overlaps an entry in a reference section, such as a pattern
   catalogue, keeps a one-sentence definition before its pointer, because a bare pointer
@@ -115,10 +116,15 @@ below.
 - Gloss specialist terms and forward references in one clause on first use so the reader
   can keep reading without flipping ahead.
 - Run `unslop` over every new passage before committing, then reread every new table
-  cell, caption, diagram label and shortened sentence for every, any, only or always,
-  a single outcome where the real one depends on conditions such as a race or a commit,
-  one tool's or case's behavior stated as a general rule, and summaries that drop the
-  conditions making a claim true.
+  cell, caption, diagram label and shortened sentence against the prose it stands for,
+  checking for every, any, only or always, a single outcome where the real one depends
+  on conditions such as a race or a commit, one tool's or case's behavior stated as a
+  general rule, and summaries that drop the conditions making a claim true.
+- When editing prose that reads well, leave a sentence alone unless it stacks
+  independent claims or needs decoding. When you split one, put the point first and keep
+  sequence words such as before, while and then, and openers that tie it to the previous
+  sentence. Prefer plain words to compressed terms. State positions in plain first
+  person, never under a label such as "My position:".
 
 ## Review and finish
 
@@ -134,22 +140,27 @@ below.
   without looking back, answer recall questions before you reveal the answers, and quote
   where they stumbled. Revise where recall or the model misses, measure improvement with
   a fresh reader, and test the top can-do goal with a checkable task.
-- Correctness rounds pull a book toward a spec. Narrow the claim before extending a
-  worked example when a review finds a gap; when each round's findings land in prior
-  additions, re-cut the scope instead of fixing again.
+- Correctness rounds pull a book toward a spec. Tell gates that a finding names what a
+  reader would do or believe wrongly, or they flag claims that are incomplete but mislead
+  no one. Cut a wrong claim the point doesn't need and make other fixes as light as
+  possible, because accreted qualifiers read worse than the errors they fixed. Narrow a
+  claim before extending a worked example; when each round's findings land in prior
+  additions, re-cut the scope.
 - After every batch, build and read changed sections with neighbors; before each blind
   read, read the whole book. Check running-example names, one home per case and idea,
   scope framings, exercise rules, and that readers can do each chapter's can-do goals.
-- Where the book uses recurring threads, check that index mechanically so every reuse
-  comes after its naming chapter and carries a reason; past about four per chapter they
-  read as slogans.
+  Where a block moved or was cut, read the paragraphs on both sides in built order for a
+  prediction whose answer now sits above it, a definite reference such as "this table"
+  before its setup, and a callback, "above" or label that now points the wrong way.
 - Before release, run a cross-chapter contradiction sweep over thresholds, ratings,
   glossary definitions, cross-reference targets and universal claims.
 - When the book prints commands or code, replay every printed command mechanically
   against its printed output and exit status.
 - Before release, follow every printed setup procedure from the reader's starting state,
-  with nothing already installed or configured, and from a fresh clone where a
-  repository is part of the setup.
+  with nothing installed or configured, and from a fresh clone where a repository is part
+  of the setup. Then have a fresh reader do every exercise in a scratch checkout and
+  compare with the answers; replay misses questions without answers and printed
+  messages that a code change made stale.
 - The book is done when every range is reviewed, no supported blocker or major finding
   remains, and the blind read has no "must fix".
 

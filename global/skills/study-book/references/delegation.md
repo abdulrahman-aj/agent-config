@@ -22,6 +22,9 @@ book-wide sweeps and blind comparisons.
   statement did.
 - Require workers who narrow a claim to reread the paragraph and its neighbors, because
   narrowed claims get spliced in without checking surrounding sentences.
+- Fixes and style edits drop a sentence's point, a condition, or the case that flips a
+  verdict. Run style edits as separate PRs after correctness fixes merge, and have the
+  gate on each check that every changed sentence keeps all three.
 - Split a whole-book review into page ranges at a pinned revision, because it doesn't
   fit one turn, and ask for the ranges not covered.
 - Ask cheap goal readers to search the book and quote the passage that should have
@@ -43,6 +46,11 @@ book-wide sweeps and blind comparisons.
 - Compare two versions blind using random labels, no description of the change,
   randomized order and ties allowed. A primed comparison once returned a unanimous
   verdict that proved nothing.
+- To learn the user's prose taste, show short pairs of one or two sentences with a
+  line of context, a skip option for material they haven't studied, and the same writer
+  on both sides. A comparison across writers measured the writers, and paragraph pairs
+  on unstudied material couldn't be judged. Seal predicted picks before reading the
+  results, and adopt a rule only if it predicts them.
 - Run a blind comparison on condensed or removed passages before merging them; related
   cuts can share one comparison, with each deletion shown in its surrounding passage.
   Comparing before merging avoids rework.
