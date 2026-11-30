@@ -97,8 +97,8 @@ class Sandbox(unittest.TestCase):
         key = "FAKE_" + name.upper()
         os.environ[key] = self.env[key] = mode
 
-    def run_cli(self, *args):
-        done = subprocess.run([sys.executable, AI_USAGE, *args], env=self.env,
+    def run_cli(self, *args, env=None):
+        done = subprocess.run([sys.executable, AI_USAGE, *args], env={**self.env, **(env or {})},
                               capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout
@@ -168,7 +168,7 @@ class ParserTest(unittest.TestCase):
             "primary": {"usedPercent": 30, "windowDurationMins": 1440, "resetsAt": 1794568941},
             "secondary": {"usedPercent": 20, "windowDurationMins": 10080, "resetsAt": 1794568941}},
             # A malformed by-id map falls back to the top-level limits.
-            "rateLimitsByLimitId": []}
+            "rateLimitsByLimitId": ["unexpected"]}
         self.assertEqual(pairs(ai.codex_windows(result)), [("Weekly", 20.0), ("1d", 30.0)])
 
     def test_reset_times_with_trailing_z_parse(self):
@@ -314,18 +314,24 @@ class CliTest(Sandbox):
         self.assertIn("failed", by_provider["claude"]["error"])
         self.assertEqual(len(by_provider["codex"]["windows"]), 2)
 
-    def test_unencodable_label_keeps_every_provider(self):
+    def test_odd_labels_keep_json_valid_under_any_encoding(self):
         usage = self.root / "usage.json"
-        doc = json.loads(json.dumps(AGY_USAGE))
-        doc["command"]["data"]["groups"][0]["name"] = "\ud800"
-        usage.write_text(json.dumps(doc))  # ASCII-escaped, so the lone surrogate survives the file
         self.fake("agy", str(usage))
         self.fake("codex", "ok")
-        for args in ((), ("--table",)):
-            with self.subTest(args=args):
-                out = self.run_cli(*args, "codex", "antigravity")
-                self.assertIn("5-hour", out)
-                self.assertIn("Claude and GPT", out)
+        for name in ("\ud800", "Café 🚀"):
+            doc = json.loads(json.dumps(AGY_USAGE))
+            doc["command"]["data"]["groups"][0]["name"] = name
+            usage.write_text(json.dumps(doc))  # ASCII-escaped, so a lone surrogate survives the file
+            with self.subTest(name=name):
+                raw = self.run_cli("codex", "antigravity", env={"PYTHONIOENCODING": "ascii"})
+                # Python's json accepts a lone "\ud800" escape; jq and strict parsers don't.
+                self.assertNotIn("\\ud800", raw)
+                report = json.loads(raw)
+                self.assertEqual(len(report[0]["windows"]), 2)
+                self.assertEqual(len(report[1]["windows"]), 4)
+                table = self.run_cli("--table", "codex", "antigravity", env={"PYTHONIOENCODING": "ascii"})
+                self.assertIn("Claude and GPT", table)
+        self.assertEqual(report[1]["windows"][0]["window"], "5-hour · Café 🚀")
 
     def test_table_names_each_window_and_error(self):
         self.fake("codex", "ok")

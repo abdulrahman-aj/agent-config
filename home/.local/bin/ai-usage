@@ -39,10 +39,16 @@ def window(label, percent, resets_at):
     if isinstance(percent, bool) or not isinstance(percent, (int, float)):
         percent = None
     return {
-        "window": label,
+        "window": clean(label),
         "usedPercent": None if percent is None else max(0.0, min(100.0, float(percent))),
-        "resetsAt": resets_at if isinstance(resets_at, str) and resets_at else None,
+        "resetsAt": clean(resets_at) if isinstance(resets_at, str) and resets_at else None,
     }
+
+
+def clean(text):
+    # Provider strings can hold lone surrogates (JSON allows "\ud800"), which
+    # no encoder accepts; replace them so output never fails or turns invalid.
+    return text.encode("utf-8", "replace").decode("utf-8")
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -448,12 +454,13 @@ def main(argv=None):
     if unknown:
         parser.error("unknown provider: " + ", ".join(unknown))
     report = collect(list(dict.fromkeys(args.providers)) or list(PROVIDERS))
-    # A lone surrogate in a provider's label would otherwise raise on print.
-    sys.stdout.reconfigure(errors="backslashreplace")
     if args.table:
+        # Labels such as "Weekly · Gemini" must not crash an ASCII-only terminal.
+        sys.stdout.reconfigure(errors="backslashreplace")
         print(table(report, dt.datetime.now(dt.timezone.utc)))
     else:
-        print(json.dumps(report, indent=2, ensure_ascii=False))
+        # ASCII escapes keep the JSON valid whatever the terminal encoding.
+        print(json.dumps(report, indent=2))
     return 0
 
 
