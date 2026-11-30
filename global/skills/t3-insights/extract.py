@@ -8,6 +8,7 @@ the standard library so a child can fetch it by URL and run it on any machine.
 import argparse
 import json
 import re
+import signal
 import sqlite3
 import sys
 from collections import Counter, defaultdict
@@ -19,8 +20,8 @@ T3 = Path.home() / '.t3/userdata'
 # The T3 schema is internal and differs between T3 versions, so check everything
 # this script touches up front and fail with a clear message instead of a bad digest.
 REQUIRED = {
-    'orchestration_v2_projection_messages': ['thread_id', 'run_id', 'role', 'streaming', 'created_at', 'payload_json'],
-    'orchestration_v2_projection_threads': ['thread_id', 'project_id', 'title', 'deleted_at', 'payload_json'],
+    'orchestration_v2_projection_messages': ['thread_id', 'role', 'streaming', 'created_at', 'payload_json'],
+    'orchestration_v2_projection_threads': ['thread_id', 'project_id', 'title', 'payload_json'],
     'orchestration_v2_projection_runs': ['run_id', 'thread_id', 'provider', 'status', 'requested_at', 'payload_json'],
     'orchestration_v2_projection_turn_items': ['thread_id', 'run_id', 'type', 'updated_at', 'payload_json'],
     'projection_projects': ['project_id', 'title', 'workspace_root'],
@@ -28,9 +29,13 @@ REQUIRED = {
 TEXT_LIMIT = 2000
 CONTEXT_LIMIT = 200
 SKILL = 't3-insights'
+FAILED = ('failed', 'cancelled', 'interrupted')
+# Harnesses without a skill tool (Codex) load a skill by reading its SKILL.md.
+SKILL_FILE = re.compile(r'skills/([\w.-]+)/SKILL\.md')
+READ_COMMAND = re.compile(r'(?:^|[;&|(\'"]\s*|\s)(?:cat|sed|head|less|bat|nl)\s[^;&|]*skills/([\w.-]+)/SKILL\.md')
 
 
-def parse_since(value, now):
+def parse_time(value, now):
     match = re.fullmatch(r'(\d+)d', value)
     if match:
         return now - timedelta(days=int(match.group(1)))
@@ -39,7 +44,7 @@ def parse_since(value, now):
 
 
 def iso(moment):
-    # T3 stores UTC timestamps as ISO strings with a Z suffix, so string order is time order.
+    # T3 stores UTC timestamps as fixed-width ISO strings with a Z suffix, so string order is time order.
     return moment.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'
 
 
@@ -60,21 +65,43 @@ def schema_problems(db):
     return problems
 
 
-def excluded_threads(db, threads):
-    """Threads where t3-insights ran, plus all their descendants, so a run never mines itself.
+def skill_loaded(kind, tool, data):
+    """The skill a turn item loaded, if any, across Claude Code, OpenCode and Codex."""
+    # json_extract returns an object input as JSON text but a command string as plain text.
+    try:
+        data = json.loads(data or '{}')
+    except ValueError:
+        pass
+    if kind == 'command_execution':
+        match = READ_COMMAND.search(data if isinstance(data, str) else '')
+        return match and match.group(1)
+    if not isinstance(data, dict):
+        return None
+    if (tool or '').lower() == 'skill':
+        return data.get('skill') or data.get('id')
+    if (tool or '').lower() in ('read', 'view'):
+        path = data.get('path') or data.get('file_path') or data.get('filePath') or ''
+        match = SKILL_FILE.search(path)
+        return match and match.group(1)
+    return None
 
-    Claude Code's Skill tool names the skill in input.skill; OpenCode's skill tool uses input.id.
-    """
-    roots = {
-        row[0]
-        for row in db.execute(
-            "SELECT DISTINCT thread_id FROM orchestration_v2_projection_turn_items"
-            " WHERE type = 'dynamic_tool' AND lower(json_extract(payload_json, '$.toolName')) = 'skill'"
-            " AND ? IN (json_extract(payload_json, '$.input.skill'), json_extract(payload_json, '$.input.id'))",
-            (SKILL,),
-        )
-    }
-    excluded = set(roots)
+
+def load_threads(db):
+    threads = {}
+    rows = db.execute(
+        'SELECT t.thread_id, t.title, p.title, p.workspace_root,'
+        " json_extract(t.payload_json, '$.lineage.parentThreadId'),"
+        " json_extract(t.payload_json, '$.lineage.rootThreadId')"
+        ' FROM orchestration_v2_projection_threads t'
+        ' LEFT JOIN projection_projects p ON p.project_id = t.project_id'
+    )
+    for thread_id, title, project, root_dir, parent, root in rows:
+        threads[thread_id] = {'title': title, 'project': project or root_dir, 'parent': parent, 'root': root}
+    return threads
+
+
+def descendants(threads, seeds):
+    excluded = set(seeds)
     changed = True
     while changed:
         changed = False
@@ -85,28 +112,38 @@ def excluded_threads(db, threads):
     return excluded
 
 
-def load_threads(db):
-    threads = {}
-    rows = db.execute(
-        'SELECT t.thread_id, t.title, p.title, p.workspace_root,'
-        " json_extract(t.payload_json, '$.lineage.parentThreadId'),"
-        " json_extract(t.payload_json, '$.lineage.rootThreadId'),"
-        " json_extract(t.payload_json, '$.createdBy')"
-        ' FROM orchestration_v2_projection_threads t'
-        ' LEFT JOIN projection_projects p ON p.project_id = t.project_id'
-    )
-    for thread_id, title, project, root_dir, parent, root, created_by in rows:
-        threads[thread_id] = {
-            'title': title, 'project': project or root_dir, 'parent': parent,
-            'root': root, 'created_by': created_by,
-        }
-    return threads
+def failure_reason(db, run_id):
+    for kind, data in db.execute(
+        "SELECT type, payload_json FROM orchestration_v2_projection_turn_items WHERE run_id = ?"
+        " AND type IN ('error', 'run_interrupt_request', 'run_interrupt_result')",
+        (run_id,),
+    ):
+        data = json.loads(data)
+        failure = data.get('failure') or {}
+        message = failure.get('message') or data.get('message')
+        if message:
+            return {'class': failure.get('class') or kind, 'message': clip(message, CONTEXT_LIMIT)}
+    return None
 
 
 def extract(db, since, until, environment_id, top):
     threads = load_threads(db)
-    excluded = excluded_threads(db, threads)
     window = (iso(since), iso(until))
+
+    items = db.execute(
+        "SELECT thread_id, type, json_extract(payload_json, '$.toolName'), json_extract(payload_json, '$.input'),"
+        " json_extract(payload_json, '$.input.role'), json_extract(payload_json, '$.input.target.model')"
+        ' FROM orchestration_v2_projection_turn_items WHERE updated_at >= ? AND updated_at < ?'
+        " AND (type = 'dynamic_tool' OR (type = 'command_execution' AND payload_json LIKE '%SKILL.md%'))",
+        window,
+    ).fetchall()
+
+    # Leave out every thread a t3-insights run touched, so a run never mines itself: threads
+    # that loaded the skill, the delegates it titles 't3-insights: …' (on linked machines too,
+    # where the skill isn't loaded), and all their descendants.
+    seeds = {t for t, info in threads.items() if (info['title'] or '').startswith(SKILL)}
+    seeds |= {thread_id for thread_id, kind, tool, data, _, _ in items if skill_loaded(kind, tool, data) == SKILL}
+    excluded = descendants(threads, seeds)
 
     # Thread details live once in 'threads'; entries refer to them by id, which keeps
     # the digest small enough for one model context.
@@ -129,7 +166,7 @@ def extract(db, since, until, environment_id, top):
         "SELECT thread_id, created_at, json_extract(payload_json, '$.text')"
         ' FROM orchestration_v2_projection_messages'
         " WHERE role = 'user' AND streaming = 0 AND created_at >= ? AND created_at < ?"
-        " AND COALESCE(json_extract(payload_json, '$.createdBy'), 'user') = 'user'"
+        " AND json_extract(payload_json, '$.createdBy') = 'user'"
         " AND json_extract(payload_json, '$.idleCompaction') IS NULL"
         ' ORDER BY created_at',
         window,
@@ -150,19 +187,12 @@ def extract(db, since, until, environment_id, top):
     runs = Counter()
     run_outcomes = defaultdict(Counter)
     failures = []
-    reasons = {}
-    for run_id, kind, message in db.execute(
-        "SELECT run_id, json_extract(payload_json, '$.failure.class'),"
-        " json_extract(payload_json, '$.failure.message')"
-        " FROM orchestration_v2_projection_turn_items WHERE type = 'error' AND updated_at >= ? AND updated_at < ?",
-        window,
-    ):
-        reasons[run_id] = {'class': kind, 'message': clip(message, CONTEXT_LIMIT)}
     for run_id, thread_id, provider, status, requested_at, model, options in db.execute(
         "SELECT run_id, thread_id, provider, status, requested_at,"
         " json_extract(payload_json, '$.modelSelection.model'),"
         " json_extract(payload_json, '$.modelSelection.options')"
-        ' FROM orchestration_v2_projection_runs WHERE requested_at >= ? AND requested_at < ?',
+        ' FROM orchestration_v2_projection_runs WHERE requested_at >= ? AND requested_at < ?'
+        ' ORDER BY requested_at',
         window,
     ):
         if thread_id in excluded:
@@ -172,48 +202,36 @@ def extract(db, since, until, environment_id, top):
              if o.get('id') in ('effort', 'reasoningEffort', 'variant')),
             None,
         )
-        key = f'{provider} {model or "?"} {effort or "-"}'
-        run_outcomes[key][status] += 1
+        run_outcomes[f'{provider} {model or "?"} {effort or "-"}'][status] += 1
         runs[thread_id] += 1
-        if status in ('failed', 'cancelled', 'interrupted'):
+        if status in FAILED:
             failures.append({
                 **where(thread_id), 'at': requested_at, 'status': status,
                 'provider': provider, 'model': model, 'effort': effort,
-                'reason': reasons.get(run_id),
+                'reason': failure_reason(db, run_id),
             })
 
     tools = Counter()
     skills = Counter()
     delegations = Counter()
-    for thread_id, tool, skill, role, target in db.execute(
-        "SELECT thread_id, json_extract(payload_json, '$.toolName'),"
-        " CASE WHEN lower(json_extract(payload_json, '$.toolName')) = 'skill' THEN"
-        " COALESCE(json_extract(payload_json, '$.input.skill'), json_extract(payload_json, '$.input.id')) END,"
-        " json_extract(payload_json, '$.input.role'),"
-        " json_extract(payload_json, '$.input.target.model')"
-        " FROM orchestration_v2_projection_turn_items WHERE type = 'dynamic_tool'"
-        ' AND updated_at >= ? AND updated_at < ?',
-        window,
-    ):
-        if thread_id in excluded or not tool:
+    for thread_id, kind, tool, data, role, target in items:
+        if thread_id in excluded:
             continue
-        tools[tool] += 1
+        skill = skill_loaded(kind, tool, data)
         if skill:
             skills[skill] += 1
+        if kind != 'dynamic_tool' or not tool:
+            continue
+        tools[tool] += 1
         if tool.endswith('delegate_task'):
             delegations[f'{role or "?"} -> {target or "inherited"}'] += 1
 
     failed = Counter(f['thread'] for f in failures)
     said = Counter(m['thread'] for m in human)
-    churn = sorted(
-        set(said) | set(failed),
-        key=lambda t: (said[t] + 2 * failed[t], runs[t]),
-        reverse=True,
-    )[:top]
-
+    churn = sorted(set(said) | set(failed), key=lambda t: (said[t] + 2 * failed[t], runs[t]), reverse=True)
     candidates = [
         {**where(t), 'human_messages': said[t], 'failed_runs': failed[t], 'runs': runs[t]}
-        for t in churn
+        for t in churn[:top]
     ]
     return {
         'machine': {
@@ -227,9 +245,7 @@ def extract(db, since, until, environment_id, top):
             'tool_calls': dict(tools.most_common()),
             'skill_loads': dict(skills.most_common()),
             'delegations': dict(delegations.most_common()),
-            'human_messages_by_project': dict(
-                Counter(seen[m['thread']]['project'] for m in human).most_common()
-            ),
+            'human_messages_by_project': dict(Counter(seen[m['thread']]['project'] for m in human).most_common()),
         },
         'deep_dive_candidates': candidates,
         'threads': seen,
@@ -255,19 +271,57 @@ def render(digest):
     return '{\n' + ',\n'.join(parts) + '\n}'
 
 
+def fit(digest, max_chars):
+    """Shrink a digest deterministically to max_chars, so a child can relay it verbatim.
+
+    Drops context first, then shortens messages, then drops the oldest messages and failures.
+    The judge can still read any thread in full through T3.
+    """
+    dropped = Counter()
+    steps = [
+        lambda: [m.pop('previous_assistant', None) for m in digest['human_messages']],
+        lambda: [m.update(text=clip(m['text'], 300)) for m in digest['human_messages']],
+    ]
+    while len(render(digest)) > max_chars:
+        if steps:
+            steps.pop(0)()
+            dropped['shortened'] = 1
+        else:
+            # Both lists are in time order; drop whichever record is older, so the
+            # digest keeps a recent slice of each instead of losing one list entirely.
+            lists = [k for k in ('human_messages', 'failures') if digest[k]]
+            if not lists:
+                break
+            oldest = min(lists, key=lambda k: digest[k][0]['at'])
+            digest[oldest].pop(0)
+            dropped[oldest] += 1
+        referenced = {r['thread'] for key in ('human_messages', 'failures', 'deep_dive_candidates')
+                      for r in digest[key]}
+        digest['threads'] = {k: v for k, v in digest['threads'].items() if k in referenced}
+    if dropped:
+        digest['machine']['trimmed'] = {
+            'oldest_human_messages_dropped': dropped['human_messages'],
+            'oldest_failures_dropped': dropped['failures'],
+        }
+    return digest
+
+
 def main():
+    # Exit quietly when piped into head and the like.
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--since', default='7d', help='Nd (days back) or an ISO timestamp')
     parser.add_argument('--until', help='ISO timestamp, default now')
     parser.add_argument('--db', type=Path, default=T3 / 'statev2.sqlite')
     parser.add_argument('--environment-id', help='default: this machine\'s T3 environment id')
     parser.add_argument('--top', type=int, default=10, help='deep-dive candidates to list')
+    parser.add_argument('--max-chars', type=int, help='trim the digest to this size')
     parser.add_argument('--out', type=Path, help='write here instead of stdout')
     args = parser.parse_args()
 
     now = datetime.now(timezone.utc)
-    since = parse_since(args.since, now)
-    until = parse_since(args.until, now) if args.until else now
+    since = parse_time(args.since, now)
+    until = parse_time(args.until, now) if args.until else now
     environment_id = args.environment_id
     if not environment_id:
         id_file = args.db.parent / 'environment-id'
@@ -280,12 +334,15 @@ def main():
     if problems:
         sys.exit('extract: unsupported T3 schema (update extract.py):\n  ' + '\n  '.join(problems))
 
-    digest = render(extract(db, since, until, environment_id, args.top))
+    digest = extract(db, since, until, environment_id, args.top)
+    if args.max_chars:
+        digest = fit(digest, args.max_chars)
+    text = render(digest)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(digest + '\n')
+        args.out.write_text(text + '\n')
     else:
-        print(digest)
+        print(text)
 
 
 if __name__ == '__main__':

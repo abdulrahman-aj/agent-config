@@ -14,34 +14,44 @@ covers it, what it pays. Delegates only gather evidence.
 
 ## 1. Window
 
-Read `~/.local/share/agent-config/t3-insights/last-run` if it exists. Ask with the picker: **7 days**,
-**14 days**, or **since last run** (offer that one only when the marker exists).
+The marker file `~/.local/share/agent-config/t3-insights/last-run.json` maps each machine's T3
+environment id to the end of the last window collected from it. Ask with the picker: **7 days**,
+**14 days**, or **since last run** (offer it only when the marker exists). For since last run, each machine
+starts from its own entry, or 7 days back if it has none.
+
+Fix the window's end once, as the current UTC time in ISO form, and pass it as `--until` to every
+extractor, so all machines cover the same window.
 
 ## 2. Collect
 
-Put this run's files in `~/.cache/agent-config/t3-insights/<UTC date>/`.
+Put this run's files in `~/.cache/agent-config/t3-insights/<UTC date>/`. Title every delegate you start
+`t3-insights: <purpose>`. The extractor leaves out threads with that prefix, so later runs don't mine
+this one.
 
-* **This machine.** Run `python3 <this skill's dir>/extract.py --since <window> --out <run dir>/local.json`.
-  `--since` takes `7d`, `14d` or the marker's ISO timestamp.
+* **This machine.** Run `python3 <this skill's dir>/extract.py --since <start> --until <end> --out <run
+  dir>/local.json`. `--since` takes `7d`, `14d` or an ISO timestamp.
 * **Linked machines.** Call `t3_environment_links`. For each reachable one, start one child with
-  `delegate_task` (`target.environmentId` set) on the first low-cost worker in the Model selection table.
-  On a quota failure, retry once on the next low-cost row. If none can start, skip the machine and say so in
-  the report. Never move up to an expensive row for gathering.
-* **Child brief.** Give the pinned URL
+  `delegate_task` (`target.environmentId` set, title `t3-insights: gather <label>`) on the first low-cost
+  worker in the Model selection table. On a quota failure, retry once on the next low-cost row. If none can
+  start, skip the machine and say so in the report. Never move up to an expensive row for gathering.
+* **Pinned script.** The URL is
   `https://raw.githubusercontent.com/abdulrahman-aj/agent-config/<sha>/global/skills/t3-insights/extract.py`,
-  where `<sha>` is `git -C <this skill's dir> rev-parse HEAD` if `git branch -r --contains` shows it on
-  `origin`, else `main`. Tell the child to run `curl -fsSL <url> | python3 - --since <window>` and reply with
-  the output verbatim in one fenced `json` block, or with the error. If the output is over 40,000
-  characters, it keeps `machine`, `failures`, `stats`, `deep_dive_candidates` and `threads` verbatim and
-  shortens each `human_messages` text to its first 300 characters. It must not filter, summarize or judge.
-  Save each reply to `<run dir>/<label>.json`.
+  where `<sha>` is `git -C <this skill's dir> rev-parse HEAD`. If `git branch -r --contains <sha>` shows no
+  `origin` branch, the script isn't published at that commit: skip the linked machines and tell the user to
+  push.
+* **Child brief.** Tell the child to run this exact command and reply with its stdout verbatim in one
+  fenced `json` block, or with the error, and not to filter, summarize or judge it:
+  `f=$(mktemp) && curl -fsSL <url> -o "$f" && python3 "$f" --since <start> --until <end> --max-chars 60000`.
+  `--max-chars` makes the extractor trim its own output (oldest records first, noted under
+  `machine.trimmed`) so the child can relay it whole. Save each reply to `<run dir>/<label>.json`.
 * **Schema errors.** The extractor exits non-zero with `unsupported T3 schema` when T3's database changed.
   Report it for that machine and carry on with the others; fixing `extract.py` is a separate task.
 
 The digest holds: every message the user typed, each with the tail of the assistant turn before it;
 failed, cancelled and interrupted runs with their reason; counts of runs by model and effort, tool calls,
-skill loads and delegations by role and model; and the highest-friction threads. Threads where
-t3-insights ran, and their children, are already left out. Each record names its thread; `threads` gives
+skill loads (including Codex's reads of a `SKILL.md`) and delegations by role and model; and the
+highest-friction threads. Threads that loaded t3-insights or carry its title prefix, and their children,
+are already left out. Each record names its thread; `threads` gives
 the title, project and `t3-thread://` link.
 
 ## 3. Read the config first
@@ -104,13 +114,15 @@ to *watching*. Then ask one picker question per proposal: **apply**, **watch** o
 
 ## 7. Apply and record
 
-* **Ledger.** Update `ledger.md`: add rejected findings under `## Rejected`, and new or recurring single
-  sightings under `## Watching`, each with a one-line summary, thread links and the dates it was seen. Promote a
-  watching entry once it reaches two threads. Applied findings need no entry, since the PR records them.
+* **Ledger.** Update `ledger.md`: put rejected proposals under `## Rejected`, and proposals the user chose
+  to watch plus single sightings under `## Watching`. Give each entry a one-line summary, thread links and
+  the dates it was seen. Propose a watching entry again once it has new evidence and meets step 5. Applied
+  findings need no entry, since the PR records them.
 * **PRs.** Group applied proposals by repo. For each repo, start from a fresh worktree off its default
   branch on GitHub (clone it if there's no local checkout), make the edits, follow that repo's own test
   gate, get the review that the global `AGENTS.md` asks for, and open one PR. Link each PR.
-* **Marker.** Write the end of the window, as an ISO timestamp, to `last-run`.
+* **Marker.** In `last-run.json`, set the window's end for each machine whose digest you collected.
+  Leave skipped machines' entries alone, so their next run covers the gap.
 
 ## Sources
 
