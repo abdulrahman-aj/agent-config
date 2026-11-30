@@ -23,7 +23,7 @@
 * **File locations.** Never put logs, evidence, dumps or scratch files at the top level of `~`. Put logs and evidence under the worktree's `out/`, reusable data under `~/.local/share/<project>/`, caches under `~/.cache/<project>/`, and scratch in `/tmp` or the session scratchpad. Delete scratch when done.
 * **Bug discipline.** Fix the root cause, not the symptom. Add a regression test when the bug could plausibly recur.
 * **Porting.** Document omissions and divergences in the target repository.
-* **Review.** Before the user sees work, a different model family reviews it (each row in Model selection is a separate family). Check YAGNI first.
+* **Review.** Before the user sees work, a different model family reviews it (Model selection's families: Claude, Gemini, GPT, Muse, GLM). Check YAGNI first.
 * **PRs only.** Land work through PRs. Never push to main or rewrite history.
 
 # Delegation
@@ -64,6 +64,7 @@ Use the cheapest model that is smart enough for the task. Use only these:
 | Sol 6.2 | `gpt-6.2-sol` (Codex) | `high` | Hard, well-defined implementation and the strictest reviews: use it when work must have zero mistakes | high |
 | Muse 1.3 | `opencode-go/muse-spark-1.3-contributor` (OpenCode) | `xhigh` | Default for research, scoped tasks and low-cost reviews | low |
 | GLM 5.3 Flash | `opencode-go/glm-5.3-flash` (OpenCode) | `high` | Fallback and second low-cost reviewer | low |
+| Haiku 5.5 | `claude-haiku-5-5` (Claude Code) | `high` | Fallback when OpenCode Go quota is out; same family as Opus | low |
 
 # Fleet
 * Run builds, VMs and long-running jobs on `msi-dux`. Load the `fleet` skill first.
