@@ -23,7 +23,7 @@
 * **File locations.** Never put logs, evidence, dumps or scratch files at the top level of `~`. Put logs and evidence under the worktree's `out/`, reusable data under `~/.local/share/<project>/`, caches under `~/.cache/<project>/`, and scratch in `/tmp` or the session scratchpad. Delete scratch when done.
 * **Bug discipline.** Fix the root cause, not the symptom. Add a regression test when the bug could plausibly recur.
 * **Porting.** Document omissions and divergences in the target repository.
-* **Review.** Before the user sees work, a different model family reviews it (Opus and Haiku are one family, Claude; Sol and Luna are another, GPT; every other row in Model selection is its own). Check YAGNI first.
+* **Review.** Before the user sees work, a model from a different family reviews it (the Family column in Model selection). Check YAGNI first.
 * **PRs only.** Land work through PRs. Never push to main or rewrite history.
 
 # Delegation
@@ -57,15 +57,15 @@ If another agent started you:
 
 Pick by quota headroom and fit. Opus is the default workhorse. Use another family where it is clearly better, and for every cross-family review. Neon and Sol are scarce: give them only work they do best. Use only these:
 
-| Worker | Model (harness) | Effort | Role | Quota |
-|---|---|---|---|---|
-| Opus 5.5 | `claude-opus-5-5` (Claude Code) | `high` | Default workhorse: design, prose, grilling, orchestration, blind reads and review | plentiful |
-| Gemini 4 Neon | `gemini-4-neon` (Antigravity) | `high` | Architect: design, grilling, orchestration, review, docs and copy | scarce |
-| Sol 6.2 | `gpt-6.2-sol` (Codex) | `high` | Hard, well-defined implementation, strict fact-checks and the strictest reviews: use it when work must have zero mistakes | scarce |
-| Haiku 5.5 | `claude-haiku-5-5` (Claude Code) | `medium` | Research, scoped tasks and first-pass review leads. Same family as Opus, so never the approving review of Claude work | cheap |
-| Luna 6 | `gpt-6-luna` (Codex) | `high` | Blind reads and scoped tasks; a cheap cross-family reader of Claude work. Weak at diff correctness (caught no planted majors in a trial), so never a gate | cheap |
-| Muse 1.3 | `opencode-go/muse-spark-1.3-contributor` (OpenCode) | `xhigh` | Default for research, scoped tasks and low-cost reviews | cheap |
-| GLM 5.3 Flash | `opencode-go/glm-5.3-flash` (OpenCode) | `high` | Fallback and second low-cost reviewer | cheap |
+| Worker | Family | Model (harness) | Effort | Role | Quota |
+|---|---|---|---|---|---|
+| Opus 5.5 | Claude | `claude-opus-5-5` (Claude Code) | `high` | Default workhorse: design, prose, grilling, orchestration, blind reads and review | plentiful |
+| Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | Architect: design, grilling, orchestration, review, docs and copy | scarce |
+| Sol 6.2 | GPT | `gpt-6.2-sol` (Codex) | `high` | Hard, well-defined implementation, strict fact-checks and the strictest reviews: use it when work must have zero mistakes | scarce |
+| Haiku 5.5 | Claude | `claude-haiku-5-5` (Claude Code) | `medium` | Research, scoped tasks and first-pass review leads; never the approving review of Claude work | cheap |
+| Luna 6 | GPT | `gpt-6-luna` (Codex) | `high` | Blind reads and scoped tasks; a cheap cross-family reader of Claude work. Weak at diff correctness (caught no planted majors in a trial), so never a gate | cheap |
+| Muse 1.3 | Muse | `opencode-go/muse-spark-1.3-contributor` (OpenCode) | `xhigh` | Default for research, scoped tasks and low-cost reviews | cheap |
+| GLM 5.3 Flash | GLM | `opencode-go/glm-5.3-flash` (OpenCode) | `high` | Fallback and second low-cost reviewer | cheap |
 
 # Fleet
 * Run builds, VMs and long-running jobs on `msi-dux`. Load the `fleet` skill first.
