@@ -377,10 +377,18 @@ def antigravity():
 PROVIDERS = {"claude": claude, "codex": codex, "opencode-go": opencode_go, "antigravity": antigravity}
 
 
+def read(name):
+    # A payload shape no parser expected must cost only its own provider.
+    try:
+        return PROVIDERS[name]()
+    except Exception as error:
+        return {"error": f"{name} reader failed: {type(error).__name__}"}
+
+
 def collect(names):
     # Concurrent: each reader takes up to TIMEOUT, so serial runs would add up.
     with ThreadPoolExecutor(max_workers=len(names)) as pool:
-        results = list(pool.map(lambda name: PROVIDERS[name](), names))
+        results = list(pool.map(read, names))
     return [{"provider": name, **result} for name, result in zip(names, results)]
 
 

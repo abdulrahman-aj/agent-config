@@ -281,6 +281,15 @@ class CliTest(Sandbox):
             self.assertNotIn("windows", by_provider[name])
             self.assertTrue(by_provider[name]["error"])
 
+    def test_unexpected_payload_fails_only_its_provider(self):
+        self.claude_signed_in()
+        self.serve("CLAUDE_URL", body=json.dumps(
+            {"limits": [{"kind": "weekly_scoped", "percent": 5, "scope": "odd"}]}).encode())
+        self.fake("codex", "ok")
+        by_provider = {entry["provider"]: entry for entry in ai.collect(["claude", "codex"])}
+        self.assertIn("failed", by_provider["claude"]["error"])
+        self.assertEqual(len(by_provider["codex"]["windows"]), 2)
+
     def test_table_names_each_window_and_error(self):
         self.fake("codex", "ok")
         lines = self.run_cli("--table", "codex", "antigravity").splitlines()
