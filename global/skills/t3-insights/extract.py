@@ -349,7 +349,7 @@ def main():
         sys.exit('extract: unsupported T3 schema (update extract.py):\n  ' + '\n  '.join(problems))
 
     digest = extract(db, since, until, environment_id, args.top)
-    if args.max_chars:
+    if args.max_chars is not None:
         digest = fit(digest, args.max_chars)
     text = render(digest)
     if args.out:
