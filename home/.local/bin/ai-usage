@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Print live quota use per AI provider: percent used and reset time per window.
 
-Read-only against every account: credentials and opencode.db are opened
-read-only, tokens are never refreshed or printed, and each provider that
-fails (not installed, signed out, unreachable) reports its own error while
-the others still answer.
+Credentials and opencode.db are opened read-only and tokens are never printed.
+Codex answers through its own app-server, which may refresh and save its
+sign-in. Each provider that fails (not installed, signed out, unreachable)
+reports its own error while the others still answer.
 
 Usage: ai-usage [--table] [PROVIDER ...]
 Providers: claude, codex, opencode-go, antigravity (default: all).
@@ -182,7 +182,8 @@ def codex_windows(result):
     """
     if not isinstance(result, dict):
         return []
-    limits = (result.get("rateLimitsByLimitId") or {}).get("codex")
+    by_id = result.get("rateLimitsByLimitId")
+    limits = by_id.get("codex") if isinstance(by_id, dict) else None
     if not isinstance(limits, dict):
         limits = result.get("rateLimits")
     if not isinstance(limits, dict):
@@ -195,10 +196,20 @@ def codex_windows(result):
             mins = int(node.get("windowDurationMins"))
         except (TypeError, ValueError):
             continue
-        w = window(CODEX_DURATIONS.get(mins, f"{mins}m"), node.get("usedPercent"), epoch_iso(node.get("resetsAt")))
+        w = window(CODEX_DURATIONS.get(mins) or duration_label(mins), node.get("usedPercent"),
+                   epoch_iso(node.get("resetsAt")))
         if w["usedPercent"] is not None:
             found.append((mins, w))
-    return [w for _, w in sorted(found, key=lambda item: item[0])]
+    # Known windows first (5-hour, weekly, monthly), then any others.
+    return [w for _, w in sorted(found, key=lambda item: (item[0] not in CODEX_DURATIONS, item[0]))]
+
+
+def duration_label(mins):
+    if mins % 1440 == 0:
+        return f"{mins // 1440}d"
+    if mins % 60 == 0:
+        return f"{mins // 60}h"
+    return f"{mins}m"
 
 
 def epoch_iso(value):
@@ -240,7 +251,7 @@ def codex():
         return {"error": "Codex isn't signed in. Run `codex login`, then rerun."}
     except Exception:
         return {"error": "Codex quota is unreachable right now."}
-    return {"windows": windows} if windows else {"error": "Codex returned no quota windows."}
+    return {"windows": windows}
 
 
 # --- OpenCode Go ----------------------------------------------------------
@@ -328,7 +339,10 @@ def antigravity_windows(document):
             remaining = bucket.get("remaining_fraction")
             if kind is None or isinstance(remaining, bool) or not isinstance(remaining, (int, float)):
                 continue
-            pool.append(window(f"{kind} · {name}" if name else kind,
+            # Unnamed group: the bucket id prefix names the pool ("3p-5h" -> "3p").
+            bucket_id = bucket.get("id")
+            pool_name = name or (bucket_id.rsplit("-", 1)[0] if isinstance(bucket_id, str) else "")
+            pool.append(window(f"{kind} · {pool_name}" if pool_name else kind,
                                (1.0 - remaining) * 100.0, bucket.get("reset_time")))
         pool.sort(key=lambda w: w["window"].startswith("Weekly"))
         windows.extend(pool)
@@ -370,7 +384,7 @@ def antigravity():
         return {"error": "agy isn't signed in to a Google plan. Run `agy` once to sign in."}
     except Exception:
         return {"error": "Antigravity quota is unreachable right now."}
-    return {"windows": windows} if windows else {"error": "Antigravity returned no quota windows."}
+    return {"windows": windows}
 
 
 # --- CLI ------------------------------------------------------------------
@@ -380,9 +394,13 @@ PROVIDERS = {"claude": claude, "codex": codex, "opencode-go": opencode_go, "anti
 def read(name):
     # A payload shape no parser expected must cost only its own provider.
     try:
-        return PROVIDERS[name]()
+        result = PROVIDERS[name]()
     except Exception as error:
         return {"error": f"{name} reader failed: {type(error).__name__}"}
+    # A 200 with nothing usable (e.g. `{}`) is not a reading.
+    if "error" not in result and all(w["usedPercent"] is None for w in result["windows"]):
+        return {"error": f"{name} returned no quota windows."}
+    return result
 
 
 def collect(names):
@@ -394,8 +412,9 @@ def collect(names):
 
 def until(resets_at, now):
     try:
-        moment = dt.datetime.fromisoformat(resets_at)
-    except (TypeError, ValueError):
+        # Python < 3.11 fromisoformat rejects a trailing Z.
+        moment = dt.datetime.fromisoformat(resets_at.replace("Z", "+00:00"))
+    except (AttributeError, TypeError, ValueError):
         return ""
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=dt.timezone.utc)
@@ -429,6 +448,8 @@ def main(argv=None):
     if unknown:
         parser.error("unknown provider: " + ", ".join(unknown))
     report = collect(list(dict.fromkeys(args.providers)) or list(PROVIDERS))
+    # A lone surrogate in a provider's label would otherwise raise on print.
+    sys.stdout.reconfigure(errors="backslashreplace")
     if args.table:
         print(table(report, dt.datetime.now(dt.timezone.utc)))
     else:

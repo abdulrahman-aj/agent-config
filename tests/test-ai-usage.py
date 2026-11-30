@@ -163,6 +163,19 @@ class ParserTest(unittest.TestCase):
         for bad in ({}, None, {"rateLimits": {"primary": {"usedPercent": 5}}}):
             self.assertEqual(ai.codex_windows(bad), [], bad)
 
+    def test_codex_labels_and_orders_other_durations_after_known_ones(self):
+        result = {"rateLimits": {
+            "primary": {"usedPercent": 30, "windowDurationMins": 1440, "resetsAt": 1794568941},
+            "secondary": {"usedPercent": 20, "windowDurationMins": 10080, "resetsAt": 1794568941}},
+            # A malformed by-id map falls back to the top-level limits.
+            "rateLimitsByLimitId": []}
+        self.assertEqual(pairs(ai.codex_windows(result)), [("Weekly", 20.0), ("1d", 30.0)])
+
+    def test_reset_times_with_trailing_z_parse(self):
+        now = ai.dt.datetime(2026, 11, 10, 20, 0, tzinfo=ai.dt.timezone.utc)
+        self.assertEqual(ai.until("2026-11-10T21:30:00.000Z", now), "in 1h30m")
+        self.assertEqual(ai.until(None, now), "")
+
     def test_codex_rpc_deadline_survives_partial_line(self):
         # With the write end held open (no EOF), only the deadline can end the wait.
         r, w = os.pipe()
@@ -200,6 +213,9 @@ class ParserTest(unittest.TestCase):
         gemini["buckets"][0]["window"] = "daily"
         gemini["buckets"][1]["remaining_fraction"] = None
         self.assertEqual(pairs(ai.antigravity_windows(doc)), [("Weekly · Claude and GPT", 50.0)])
+        gemini["name"] = third_party["name"] = None
+        # Unnamed groups keep apart by their bucket id prefix.
+        self.assertEqual(pairs(ai.antigravity_windows(doc)), [("Weekly · 3p", 50.0)])
         third_party["buckets"] = 5
         gemini["buckets"][0]["window"] = []
         self.assertEqual(ai.antigravity_windows(doc), [])
@@ -232,6 +248,14 @@ class ReaderTest(Sandbox):
                 self.assertNotIn("windows", result)
                 self.assertIn(expected, result["error"])
                 self.assertEqual(len(server.seen), 1)
+
+    def test_success_without_a_usable_window_is_an_error(self):
+        self.claude_signed_in()
+        self.go_key_stored()
+        for url, name, body in (("CLAUDE_URL", "claude", b"{}"), ("GO_URL", "opencode-go", b'{"usage": []}')):
+            with self.subTest(name=name):
+                self.serve(url, body=body)
+                self.assertIn("no quota windows", ai.read(name)["error"])
 
     def test_go_reads_newest_key_without_writing_the_db(self):
         db_path = self.go_key_stored()
@@ -289,6 +313,19 @@ class CliTest(Sandbox):
         by_provider = {entry["provider"]: entry for entry in ai.collect(["claude", "codex"])}
         self.assertIn("failed", by_provider["claude"]["error"])
         self.assertEqual(len(by_provider["codex"]["windows"]), 2)
+
+    def test_unencodable_label_keeps_every_provider(self):
+        usage = self.root / "usage.json"
+        doc = json.loads(json.dumps(AGY_USAGE))
+        doc["command"]["data"]["groups"][0]["name"] = "\ud800"
+        usage.write_text(json.dumps(doc))  # ASCII-escaped, so the lone surrogate survives the file
+        self.fake("agy", str(usage))
+        self.fake("codex", "ok")
+        for args in ((), ("--table",)):
+            with self.subTest(args=args):
+                out = self.run_cli(*args, "codex", "antigravity")
+                self.assertIn("5-hour", out)
+                self.assertIn("Claude and GPT", out)
 
     def test_table_names_each_window_and_error(self):
         self.fake("codex", "ok")

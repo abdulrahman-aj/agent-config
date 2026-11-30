@@ -67,7 +67,7 @@ Pick by quota headroom and fit. Opus is the default workhorse. Use another famil
 | Muse 1.3 | Muse | `opencode-go/muse-spark-1.3-contributor` (OpenCode) | `xhigh` | Default for research, scoped tasks and low-cost reviews | cheap |
 | GLM 5.3 Flash | GLM | `opencode-go/glm-5.3-flash` (OpenCode) | `high` | Fallback and second low-cost reviewer | cheap |
 
-Before starting work on a scarce model, run `ai-usage --table` to see its provider's quota: percent used and reset time per window.
+Before starting work on a scarce model, run `ai-usage --table <provider>` (claude, codex, opencode-go or antigravity) to see its quota: percent used and reset time per window.
 
 # Fleet
 * Run builds, VMs and long-running jobs on `msi-dux`. Load the `fleet` skill first.
