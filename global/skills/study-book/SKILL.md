@@ -118,7 +118,7 @@ below.
 - Run `unslop` over every new passage before committing, then reread every new table
   cell, caption, diagram label and shortened sentence against the prose it stands for,
   checking for every, any, only or always, a single outcome where the real one depends
-  on conditions such as a race or a commit, one tool's or case's behavior stated as a
+  on conditions such as timing, order or input, one tool's or case's behavior stated as a
   general rule, and summaries that drop the conditions making a claim true.
 - When editing prose that reads well, leave a sentence alone unless it stacks
   independent claims or needs decoding. When you split one, put the point first and keep
