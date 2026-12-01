@@ -23,7 +23,7 @@
 * **File locations.** Never put logs, evidence, dumps or scratch files at the top level of `~`. Put logs and evidence under the worktree's `out/`, reusable data under `~/.local/share/<project>/`, caches under `~/.cache/<project>/`, and scratch in `/tmp` or the session scratchpad. Delete scratch when done.
 * **Bug discipline.** Fix the root cause, not the symptom. Add a regression test when the bug could plausibly recur.
 * **Porting.** Document omissions and divergences in the target repository.
-* **Review.** Before the user sees work, a different model family reviews it (Model selection's families: Claude, Gemini, GPT, Muse, GLM). Check YAGNI first.
+* **Review.** Before the user sees work, a model from a different family reviews it (the Family column in Model selection). Check YAGNI first.
 * **PRs only.** Land work through PRs. Never push to main or rewrite history.
 
 # Delegation
@@ -34,7 +34,7 @@ If no agent started you and you delegate:
 
 * Brief fully: how to verify, what is known and the open questions. For a long job, write the literal `agent-wait` steps. When the work adds or changes a test or rule, list the project's own solutions that must still pass.
 * Start implementers and strong gates yourself. Never brief a worker to start them.
-* Run at most two children of one expensive family (Opus, Neon, Sol) at once. Cheap models may fan out.
+* Run at most four Opus children at once, and at most two each of Neon and Sol. Cheap models may fan out.
 * Load `request-review` before briefing a reviewer or acting on its findings. Tell an implementer to load `request-review` and get up to two low-cost reviews before returning.
 * **In T3:**
   * Send follow-ups and re-checks to the child that did the work (`t3_thread_send`), not a new `delegate_task`, so it keeps its context. This overrides T3's own rule.
@@ -55,16 +55,19 @@ If another agent started you:
 
 # Model selection
 
-Use the cheapest model that is smart enough for the task. Use only these:
+Pick by quota headroom and fit. Opus is the default workhorse. Use another family where it is clearly better, and for every cross-family review. Neon and Sol are scarce: give them only work they do best. Use only these:
 
-| Worker | Model (harness) | Effort | Role | Cost |
-|---|---|---|---|---|
-| Opus 5.5 | `claude-opus-5-5` (Claude Code) | `high` | Architect: design, grilling, orchestration and review | high |
-| Gemini 4 Neon | `gemini-4-neon` (Antigravity) | `high` | Architect: design, grilling, orchestration, review, docs and copy | high |
-| Sol 6.2 | `gpt-6.2-sol` (Codex) | `high` | Hard, well-defined implementation and the strictest reviews: use it when work must have zero mistakes | high |
-| Muse 1.3 | `opencode-go/muse-spark-1.3-contributor` (OpenCode) | `xhigh` | Default for research, scoped tasks and low-cost reviews | low |
-| GLM 5.3 Flash | `opencode-go/glm-5.3-flash` (OpenCode) | `high` | Fallback and second low-cost reviewer | low |
-| Haiku 5.5 | `claude-haiku-5-5` (Claude Code) | `high` | Fallback when OpenCode Go quota is out; same family as Opus | low |
+| Worker | Family | Model (harness) | Effort | Role | Quota |
+|---|---|---|---|---|---|
+| Opus 5.5 | Claude | `claude-opus-5-5` (Claude Code) | `high` | Default workhorse: design, prose, grilling, orchestration, blind reads and review | plentiful |
+| Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | Architect: design, grilling, orchestration, review, docs and copy | scarce |
+| Sol 6.2 | GPT | `gpt-6.2-sol` (Codex) | `high` | Hard, well-defined implementation, strict fact-checks and the strictest reviews: use it when work must have zero mistakes | scarce |
+| Haiku 5.5 | Claude | `claude-haiku-5-5` (Claude Code) | `medium` | Research, scoped tasks and first-pass review leads; never the approving review of Claude work | cheap |
+| Luna 6 | GPT | `gpt-6-luna` (Codex) | `high` | Blind reads and scoped tasks; a cheap cross-family reader of Claude work. Weak at diff correctness (caught no planted majors in a trial), so never a gate | cheap |
+| Muse 1.3 | Muse | `opencode-go/muse-spark-1.3-contributor` (OpenCode) | `xhigh` | Default for research, scoped tasks and low-cost reviews | cheap |
+| GLM 5.3 Flash | GLM | `opencode-go/glm-5.3-flash` (OpenCode) | `high` | Fallback and second low-cost reviewer | cheap |
+
+Before starting work on a scarce model, run `ai-usage --table <provider>` (claude, codex, opencode-go or antigravity) to see its quota: percent used and reset time per window.
 
 # Fleet
 * Run builds, VMs and long-running jobs on `msi-dux`. Load the `fleet` skill first.

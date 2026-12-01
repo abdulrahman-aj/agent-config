@@ -85,6 +85,7 @@ class Extract(unittest.TestCase):
         self.fx.message('t', 'user', 'brief from an orchestrator', createdBy='agent')
         self.fx.message('t', 'user', 'compaction prompt', createdBy='user', idleCompaction='text')
         self.fx.message('t', 'user', 'unknown origin')
+        self.fx.message('t', 'user', 'Continue where you left off.', createdBy='user', creationSource='server')
         self.fx.message('t', 'user', 'too old', at='2026-11-01T00:00:00.000Z', createdBy='user')
         _, digest = self.extract()
         [message] = digest['human_messages']

@@ -32,9 +32,13 @@ this one.
   dir>/local.json`. `--since` takes `7d` or `14d` (counted back from `--until`) or the machine's marker
   timestamp.
 * **Linked machines.** Call `t3_environment_links`. For each reachable one, start one child with
-  `delegate_task` (`target.environmentId` set, title `t3-insights: gather <label>`) on the first low-cost
-  worker in the Model selection table. On a quota failure, retry once on the next low-cost row. If none can
-  start, skip the machine and say so in the report. Never move up to an expensive row for gathering.
+  `delegate_task` (`target.environmentId` set, title `t3-insights: gather <label>`) on the first cheap
+  worker in the Model selection table. If the machine has no project for this repo, `delegate_task`
+  refuses; pass `target.projectId` of any project there (`t3_project_list` with that `environmentId`),
+  since the child only runs a command. On a quota failure, retry once on the next cheap row. If none can
+  start, skip the machine and say so in the report. Never move up to a scarce or expensive row for
+  gathering. A linked machine on a different T3 version can take many minutes to relay the result; wait
+  for it, and read the digests you already have meanwhile.
 * **Pinned script.** The URL is
   `https://raw.githubusercontent.com/abdulrahman-aj/agent-config/<sha>/global/skills/t3-insights/extract.py`,
   where `<sha>` is `git -C <this skill's dir> rev-parse HEAD`. If `git branch -r --contains <sha>` shows no

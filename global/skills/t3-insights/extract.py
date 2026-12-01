@@ -171,13 +171,16 @@ def extract(db, since, until, environment_id, top):
         return {'thread': thread_id}
 
     # Only messages a person typed. Agent briefs and follow-ups are also role 'user',
-    # but T3 marks them createdBy 'agent'; idle-compaction prompts are T3's own.
+    # but T3 marks them createdBy 'agent'; idle-compaction prompts are T3's own. Some T3
+    # versions mark their own quota-reset "Continue where you left off." as createdBy 'user',
+    # but always with creationSource 'server'; people type from 'web' or 'mobile'.
     human = []
     for thread_id, created_at, text in db.execute(
         "SELECT thread_id, created_at, json_extract(payload_json, '$.text')"
         ' FROM orchestration_v2_projection_messages'
         " WHERE role = 'user' AND streaming = 0 AND created_at >= ? AND created_at < ?"
         " AND json_extract(payload_json, '$.createdBy') = 'user'"
+        " AND COALESCE(json_extract(payload_json, '$.creationSource'), '') != 'server'"
         " AND json_extract(payload_json, '$.idleCompaction') IS NULL"
         ' ORDER BY created_at',
         window,
