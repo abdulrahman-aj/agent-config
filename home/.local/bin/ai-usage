@@ -1,0 +1,468 @@
+#!/usr/bin/env python3
+"""Print live quota use per AI provider: percent used and reset time per window.
+
+Credentials and opencode.db are opened read-only and tokens are never printed.
+Codex answers through its own app-server, which may refresh and save its
+sign-in. Each provider that fails (not installed, signed out, unreachable)
+reports its own error while the others still answer.
+
+Usage: ai-usage [--table] [PROVIDER ...]
+Providers: claude, codex, opencode-go, antigravity (default: all).
+
+Ported from the dux-ai-usage widget's collectors, keeping only what an agent
+needs. Dropped: plan names, banked resets, usage-page links, headline and
+warn/crit alert state, and the stale-value reuse and Claude debounce that
+needed the widget's previous snapshot (each run here is one fresh read).
+Retry-After is read only in its seconds form.
+"""
+
+import argparse
+import datetime as dt
+import json
+import os
+import pathlib
+import select
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+TIMEOUT = 10
+USER_AGENT = "ai-usage/1"
+
+
+def window(label, percent, resets_at):
+    """One normalized window; percent clamps to 0..100, junk becomes None."""
+    if isinstance(percent, bool) or not isinstance(percent, (int, float)):
+        percent = None
+    return {
+        "window": clean(label),
+        "usedPercent": None if percent is None else max(0.0, min(100.0, float(percent))),
+        "resetsAt": clean(resets_at) if isinstance(resets_at, str) and resets_at else None,
+    }
+
+
+def clean(text):
+    # Provider strings can hold lone surrogates (JSON allows "\ud800"), which
+    # no encoder accepts; replace them so output never fails or turns invalid.
+    return text.encode("utf-8", "replace").decode("utf-8")
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects: a 3xx must fail, never carry the token on."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def http_json(url, token, extra_headers=None):
+    headers = {"Authorization": "Bearer " + token, "Accept": "application/json",
+               "User-Agent": USER_AGENT, **(extra_headers or {})}
+    request = urllib.request.Request(url, method="GET", headers=headers)
+    with _OPENER.open(request, timeout=TIMEOUT) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def http_error(error, name, auth_hints):
+    """Map an HTTP/network failure to a one-line error."""
+    code = getattr(error, "code", None)
+    if hasattr(error, "close"):
+        error.close()  # an HTTPError holds the response open
+    if code in auth_hints:
+        return auth_hints[code]
+    if code == 429:
+        headers = getattr(error, "headers", None)
+        hint = (headers.get("Retry-After") or "").strip() if headers else ""
+        # Anthropic answers persistent per-token 429s with Retry-After: 0.
+        wait = f"; retry after {hint}s" if hint.isdigit() and int(hint) > 0 else ""
+        return f"{name} usage is rate-limited{wait}."
+    return f"{name} usage is unreachable right now."
+
+
+# --- Claude ---------------------------------------------------------------
+# The same GET Claude Code's /usage view makes, with the CLI-owned OAuth token.
+# The CLI owns refresh. The token is shared with every running Claude Code
+# session and throttled per token, so don't poll this in a tight loop.
+CLAUDE_URL = "https://api.anthropic.com/api/oauth/usage"
+
+
+def claude_windows(payload):
+    if not isinstance(payload, dict):
+        return []
+    windows = [
+        window("5-hour", *_claude_node(payload.get("five_hour"))),
+        window("Weekly", *_claude_node(payload.get("seven_day"))),
+    ]
+    # Per-model weekly caps (e.g. one model's own weekly quota).
+    for entry in payload.get("limits") or []:
+        if not isinstance(entry, dict) or entry.get("kind") != "weekly_scoped":
+            continue
+        model = ((entry.get("scope") or {}).get("model") or {})
+        name = model.get("display_name") if isinstance(model, dict) else None
+        percent = entry.get("percent")
+        if not isinstance(name, str) or not name:
+            continue
+        if isinstance(percent, bool) or not isinstance(percent, (int, float)):
+            continue
+        windows.append(window("Weekly · " + name, percent, entry.get("resets_at")))
+    return windows
+
+
+def _claude_node(node):
+    if not isinstance(node, dict):
+        return None, None
+    return node.get("utilization"), node.get("resets_at")
+
+
+def claude():
+    path = pathlib.Path.home() / ".claude" / ".credentials.json"
+    try:
+        token = json.loads(path.read_text(encoding="utf-8"))["claudeAiOauth"]["accessToken"]
+    except (OSError, ValueError, KeyError, TypeError):
+        token = None
+    if not isinstance(token, str) or not token:
+        return {"error": "Claude Code isn't signed in here."}
+    try:
+        payload = http_json(CLAUDE_URL, token, {"anthropic-beta": "oauth-2025-04-20"})
+    except Exception as error:  # network/HTTP/JSON: report, never raise
+        return {"error": http_error(error, "Claude", {
+            401: "Claude sign-in expired. Run any Claude Code command to refresh, then rerun."})}
+    return {"windows": claude_windows(payload)}
+
+
+# --- Codex ----------------------------------------------------------------
+# `codex app-server` (stdio JSON-RPC), read-only method account/rateLimits/read:
+# the same data as the TUI /status view. Codex owns sign-in and refresh.
+CODEX_DURATIONS = {300: "5-hour", 10080: "Weekly", 43200: "Monthly"}
+
+
+class AuthError(Exception):
+    """The CLI reports no usable plan sign-in."""
+
+
+def rpc(proc, request_id, method, params=None, timeout=TIMEOUT):
+    """Send one request and read its response, bounded by an absolute deadline.
+
+    Why not select()+readline: select fires on partial line data and the
+    blocking readline then waits past the deadline. os.read with the remaining
+    time keeps the total bounded. Never call proc.stdout.readline() here: bytes
+    would vanish into its buffer.
+    """
+    proc.stdin.write(json.dumps({"id": request_id, "method": method, "params": params or {}}) + "\n")
+    proc.stdin.flush()
+    fd = proc.stdout.fileno()
+    deadline = time.monotonic() + timeout
+    buf = b""
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(method)
+        ready, _, _ = select.select([fd], [], [], min(remaining, 0.25))
+        if not ready:
+            continue
+        chunk = os.read(fd, 65536)
+        if not chunk:
+            raise TimeoutError(method)
+        buf += chunk
+        while b"\n" in buf:
+            line, buf = buf.split(b"\n", 1)
+            try:
+                message = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(message, dict) and message.get("id") == request_id:
+                return message
+
+
+def codex_windows(result):
+    """Windows from an account/rateLimits/read result.
+
+    Classify by windowDurationMins, never by slot: weekly-only plans return
+    the weekly window as primary with secondary null.
+    """
+    if not isinstance(result, dict):
+        return []
+    by_id = result.get("rateLimitsByLimitId")
+    limits = by_id.get("codex") if isinstance(by_id, dict) else None
+    if not isinstance(limits, dict):
+        limits = result.get("rateLimits")
+    if not isinstance(limits, dict):
+        return []
+    found = []
+    for node in (limits.get("primary"), limits.get("secondary")):
+        if not isinstance(node, dict):
+            continue
+        try:
+            mins = int(node.get("windowDurationMins"))
+        except (TypeError, ValueError):
+            continue
+        w = window(CODEX_DURATIONS.get(mins) or duration_label(mins), node.get("usedPercent"),
+                   epoch_iso(node.get("resetsAt")))
+        if w["usedPercent"] is not None:
+            found.append((mins, w))
+    # Known windows first (5-hour, weekly, monthly), then any others.
+    return [w for _, w in sorted(found, key=lambda item: (item[0] not in CODEX_DURATIONS, item[0]))]
+
+
+def duration_label(mins):
+    if mins % 1440 == 0:
+        return f"{mins // 1440}d"
+    if mins % 60 == 0:
+        return f"{mins // 60}h"
+    return f"{mins}m"
+
+
+def epoch_iso(value):
+    try:
+        moment = dt.datetime.fromtimestamp(int(value), dt.timezone.utc)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+    return moment.isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def codex_result():
+    exe = shutil.which("codex")
+    if not exe:
+        raise FileNotFoundError("codex")
+    with subprocess.Popen([exe, "-s", "read-only", "-a", "never", "app-server"],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, text=True) as proc:
+        try:
+            rpc(proc, 1, "initialize", {"clientInfo": {"name": "ai-usage", "version": "1"}})
+            proc.stdin.write(json.dumps({"method": "initialized", "params": {}}) + "\n")
+            proc.stdin.flush()
+            response = rpc(proc, 2, "account/rateLimits/read")
+        finally:
+            proc.kill()
+    error = response.get("error")
+    if isinstance(error, dict):
+        # Signed out, app-server answers -32600 "account authentication
+        # required". Any other RPC error is transient, not a login state.
+        raise (AuthError if error.get("code") == -32600 else RuntimeError)(error.get("message"))
+    return response.get("result")
+
+
+def codex():
+    try:
+        windows = codex_windows(codex_result())
+    except FileNotFoundError:
+        return {"error": "Codex CLI isn't installed."}
+    except AuthError:
+        return {"error": "Codex isn't signed in. Run `codex login`, then rerun."}
+    except Exception:
+        return {"error": "Codex quota is unreachable right now."}
+    return {"windows": windows}
+
+
+# --- OpenCode Go ----------------------------------------------------------
+# The stored Go API key from opencode.db (sqlite mode=ro: never written), then
+# the key-authenticated usage endpoint. API keys have no refresh flow.
+GO_URL = "https://opencode.ai/zen/go/v1/usage"
+GO_WINDOWS = (("rolling", "Rolling 5h"), ("weekly", "Weekly"), ("monthly", "Monthly"))
+
+
+def go_key():
+    data = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    path = pathlib.Path(data, "opencode", "opencode.db")
+    if not path.is_file():
+        return None
+    try:
+        with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=5) as db:
+            rows = db.execute("SELECT value FROM credential WHERE integration_id = 'opencode-go'"
+                              " ORDER BY time_updated DESC").fetchall()
+    except sqlite3.Error:
+        return None
+    for (value,) in rows:
+        try:
+            key = json.loads(value).get("key")
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if isinstance(key, str) and key:
+            return key
+    return None
+
+
+def go_windows(payload):
+    usage = payload.get("usage") if isinstance(payload, dict) else None
+    windows = []
+    for key, label in GO_WINDOWS:
+        node = usage.get(key) if isinstance(usage, dict) else None
+        if not isinstance(node, dict):
+            continue
+        # An exhausted window's server percent may be absent or stale.
+        percent = 100.0 if node.get("status") == "rate-limited" else node.get("percent")
+        w = window(label, percent, node.get("resetsAt"))
+        if w["usedPercent"] is not None:
+            windows.append(w)
+    return windows
+
+
+def opencode_go():
+    key = go_key()
+    if not key:
+        return {"error": "No OpenCode Go key stored. In opencode run /connect."}
+    try:
+        payload = http_json(GO_URL, key)
+    except Exception as error:  # network/HTTP/JSON: report, never raise
+        return {"error": http_error(error, "OpenCode Go", {
+            401: "OpenCode Go key was rejected. In opencode run /connect again.",
+            403: "This OpenCode key has no Go plan."})}
+    return {"windows": go_windows(payload)}
+
+
+# --- Antigravity ----------------------------------------------------------
+# agy's read-only `agy -p /usage --output-format json`, the same data as its TUI
+# /usage panel. agy owns sign-in. Why not the quota API directly: it gates on
+# client identity, and only agy is a sanctioned client.
+AGY_KINDS = {"5h": "5-hour", "weekly": "Weekly"}
+
+
+def antigravity_windows(document):
+    """One 5-hour and weekly pair per model group, 5-hour first."""
+    data = ((document.get("command") or {}).get("data") or {}) if isinstance(document, dict) else {}
+    groups = data.get("groups") if isinstance(data, dict) else None
+    windows = []
+    for group in groups if isinstance(groups, list) else []:
+        buckets = group.get("buckets") if isinstance(group, dict) else None
+        if not isinstance(buckets, list):
+            continue
+        name = str(group.get("name") or "").strip()
+        if name.lower().endswith(" models"):
+            name = name[: -len(" models")]
+        pool = []
+        for bucket in buckets:
+            if not isinstance(bucket, dict) or bucket.get("disabled") is True:
+                # Weekly exhausted: agy marks the pool's 5-hour bucket disabled
+                # ("does not currently apply"); 100% there would fake a burnout.
+                continue
+            kind = AGY_KINDS.get(bucket.get("window")) if isinstance(bucket.get("window"), str) else None
+            remaining = bucket.get("remaining_fraction")
+            if kind is None or isinstance(remaining, bool) or not isinstance(remaining, (int, float)):
+                continue
+            # Unnamed group: the bucket id prefix names the pool ("3p-5h" -> "3p").
+            bucket_id = bucket.get("id")
+            pool_name = name or (bucket_id.rsplit("-", 1)[0] if isinstance(bucket_id, str) else "")
+            pool.append(window(f"{kind} · {pool_name}" if pool_name else kind,
+                               (1.0 - remaining) * 100.0, bucket.get("reset_time")))
+        pool.sort(key=lambda w: w["window"].startswith("Weekly"))
+        windows.extend(pool)
+    return windows
+
+
+def agy_usage():
+    """Return (exit code, stdout) of agy's /usage print mode."""
+    exe = shutil.which("agy")
+    if not exe:
+        raise FileNotFoundError("agy")
+    # A probe must never self-update agy or pop a browser: signed out, print
+    # mode starts an OAuth flow that opens $BROWSER and waits 60 s for a code.
+    env = dict(os.environ, AGY_CLI_DISABLE_AUTO_UPDATE="true", BROWSER="true")
+    try:
+        done = subprocess.run([exe, "-p", "/usage", "--output-format", "json"],
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              timeout=TIMEOUT, env=env)
+    except subprocess.TimeoutExpired as error:
+        # TimeoutExpired carries bytes even with text=True.
+        output = b"".join(p if isinstance(p, bytes) else p.encode() for p in (error.stdout, error.stderr) if p)
+        if b"Authentication required" in output:
+            raise AuthError("agy is signed out")
+        raise
+    return done.returncode, done.stdout
+
+
+def antigravity():
+    try:
+        code, stdout = agy_usage()
+        if code == 2:
+            raise AuthError("agy runs on an API key, which has no plan quota")
+        if code != 0:
+            raise RuntimeError(f"agy exited {code}")
+        windows = antigravity_windows(json.loads(stdout))
+    except FileNotFoundError:
+        return {"error": "Antigravity CLI (agy) isn't installed."}
+    except AuthError:
+        return {"error": "agy isn't signed in to a Google plan. Run `agy` once to sign in."}
+    except Exception:
+        return {"error": "Antigravity quota is unreachable right now."}
+    return {"windows": windows}
+
+
+# --- CLI ------------------------------------------------------------------
+PROVIDERS = {"claude": claude, "codex": codex, "opencode-go": opencode_go, "antigravity": antigravity}
+
+
+def read(name):
+    # A payload shape no parser expected must cost only its own provider.
+    try:
+        result = PROVIDERS[name]()
+    except Exception as error:
+        return {"error": f"{name} reader failed: {type(error).__name__}"}
+    # A 200 with nothing usable (e.g. `{}`) is not a reading.
+    if "error" not in result and all(w["usedPercent"] is None for w in result["windows"]):
+        return {"error": f"{name} returned no quota windows."}
+    return result
+
+
+def collect(names):
+    # Concurrent: each reader takes up to TIMEOUT, so serial runs would add up.
+    with ThreadPoolExecutor(max_workers=len(names)) as pool:
+        results = list(pool.map(read, names))
+    return [{"provider": name, **result} for name, result in zip(names, results)]
+
+
+def until(resets_at, now):
+    try:
+        # Python < 3.11 fromisoformat rejects a trailing Z.
+        moment = dt.datetime.fromisoformat(resets_at.replace("Z", "+00:00"))
+    except (AttributeError, TypeError, ValueError):
+        return ""
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=dt.timezone.utc)
+    minutes = max(0, int((moment - now).total_seconds() // 60))
+    days, rest = divmod(minutes, 1440)
+    return f"in {days}d{rest // 60}h" if days else f"in {rest // 60}h{rest % 60:02d}m"
+
+
+def table(report, now):
+    rows = []
+    for entry in report:
+        if "error" in entry:
+            rows.append((entry["provider"], "error", "", entry["error"]))
+            continue
+        for w in entry["windows"]:
+            used = "" if w["usedPercent"] is None else f"{w['usedPercent']:.0f}%"
+            rows.append((entry["provider"], w["window"], used, until(w["resetsAt"], now)))
+    rows.insert(0, ("PROVIDER", "WINDOW", "USED", "RESETS"))
+    widths = [max(len(row[i]) for row in rows) for i in range(3)]
+    return "\n".join(f"{a:<{widths[0]}}  {b:<{widths[1]}}  {c:>{widths[2]}}  {d}".rstrip()
+                     for a, b, c, d in rows)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("providers", nargs="*", metavar="PROVIDER",
+                        help="any of: " + ", ".join(PROVIDERS) + " (default: all)")
+    parser.add_argument("--table", action="store_true", help="print a table instead of JSON")
+    args = parser.parse_args(argv)
+    unknown = [name for name in args.providers if name not in PROVIDERS]
+    if unknown:
+        parser.error("unknown provider: " + ", ".join(unknown))
+    report = collect(list(dict.fromkeys(args.providers)) or list(PROVIDERS))
+    if args.table:
+        # Labels such as "Weekly · Gemini" must not crash an ASCII-only terminal.
+        sys.stdout.reconfigure(errors="backslashreplace")
+        print(table(report, dt.datetime.now(dt.timezone.utc)))
+    else:
+        # ASCII escapes keep the JSON valid whatever the terminal encoding.
+        print(json.dumps(report, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
