@@ -72,6 +72,8 @@ Pick by quota headroom and fit. Opus is the default workhorse. Use another famil
 
 Before starting work on a scarce model, run `ai-usage --table <provider>` (claude, codex, opencode-go or antigravity) to see its quota: percent used and reset time per window.
 
+Never mention quota, cost or time pressure to a child, because it makes the child cut checks. Plan around quota yourself: order the work, and ask for findings to be written down as they're confirmed.
+
 # Fleet
 * Run builds, VMs and long-running jobs on `msi-dux`. Load the `fleet` skill first.
 * `msi-dux` dual-boots Windows. Never touch its physical disks or boot configuration.
