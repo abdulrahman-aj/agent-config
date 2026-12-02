@@ -2,7 +2,7 @@
 
 * **Prose.** State the outcome. Be concise.
 * **Ask early** about scope, behavior, cost and reversibility.
-* **Questions.** If no agent started you, ask with the picker tool when you have one, not in prose. Give choices with the strongest first, marked `(recommended)`.
+* **Questions.** If no agent started you, ask with the picker tool when you have one, not in prose. Give choices with the strongest first, marked `(recommended)`, with + and − for each. Bundle choices that depend on each other into whole alternatives.
 
 # Code
 * **YAGNI.** Default to no. Build only what's needed, and aim to delete more than you add.
@@ -25,6 +25,11 @@
 * **Porting.** Document omissions and divergences in the target repository.
 * **Review.** Before the user sees work, a model from a different family reviews it (the Family column in Model selection). Check YAGNI first.
 * **PRs only.** Land work through PRs. Never push to main or rewrite history.
+* **Merges.** Ask to merge as its own question, after the user has seen the final diff, unless the project grants merge authority.
+* **Git staging.** In a repo with changes you didn't make, stage explicit paths. Never `commit -a`.
+* **Public repos.** Never name a private project or quote its details in public repos, commits or PRs.
+* **Packages.** Never use the AUR.
+* **Sudo.** Pass a password only to `sudo -S -v`, then close stdin, because any later command that reads stdin can echo it.
 
 # Delegation
 
@@ -33,6 +38,7 @@
 If no agent started you and you delegate:
 
 * Brief fully: how to verify, what is known and the open questions. For a long job, write the literal `agent-wait` steps. When the work adds or changes a test or rule, list the project's own solutions that must still pass.
+* Workers sign commits with their own model's `Co-Authored-By` trailer. Never copy your own attribution lines into a brief.
 * Start implementers and strong gates yourself. Never brief a worker to start them.
 * Run at most four Opus children at once, and at most two each of Neon and Sol. Cheap models may fan out.
 * Load `request-review` before briefing a reviewer or acting on its findings. Tell an implementer to load `request-review` and get up to two low-cost reviews before returning.
