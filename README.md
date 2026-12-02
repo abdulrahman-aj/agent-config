@@ -47,8 +47,6 @@ Leave `subagentPromptCacheTtl` unset: T3 would apply it to delegate children, wh
 build waits. Claude Code writes `/autocompact` and `/config` changes through the link into this repo, and under T3
 a change applies when T3 next starts the Claude process. Evidence:
 [PR #13](https://github.com/abdulrahman-aj/agent-config/pull/13).
-Auto memory is off: it is stored per working directory, so notes stayed in T3 scratch folders, never reached
-other harnesses, and went stale. Lasting rules belong in `global/AGENTS.md`.
 
 Restart the harness or refresh the skill catalog to see edited instructions or
 newly deployed skills. Changes to `environment.d` apply after the next login.
