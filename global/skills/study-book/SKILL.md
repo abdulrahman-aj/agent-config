@@ -115,8 +115,8 @@ below.
   next to the diagram, equation or code it explains.
 - Gloss specialist terms and forward references in one clause on first use so the reader
   can keep reading without flipping ahead.
-- Run `unslop` over every new passage before committing, then reread every new table
-  cell, caption, diagram label and shortened sentence against the prose it stands for,
+- Apply the `prose` skill and its long-form reference to every new passage before
+  committing, then reread every new table cell, caption, diagram label and shortened sentence against the prose it stands for,
   checking for every, any, only or always, a single outcome where the real one depends
   on conditions such as timing, order or input, one tool's or case's behavior stated as a
   general rule, and summaries that drop the conditions making a claim true.

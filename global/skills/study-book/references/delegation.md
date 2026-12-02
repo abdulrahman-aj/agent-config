@@ -13,8 +13,8 @@ book-wide sweeps and blind comparisons.
   example wins.
 - Name each section's neighbors when parallel workers draft or edit sections, or workers
   place sections where their brief suits.
-- Tell prose workers to follow the plan's style rules, load `unslop` and write no
-  recaps, because they skip style rules otherwise.
+- Tell prose workers to follow the plan's style rules, load `prose` with its long-form
+  reference and write no recaps, because they skip style rules otherwise.
 - Forbid workers from editing checks or tests to pass and from deleting a failure
   demonstration they couldn't replay. Require a hard demonstration to replay or be
   reported, and ask for the smallest correct fix, checked for the same bug in a new
