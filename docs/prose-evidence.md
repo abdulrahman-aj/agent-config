@@ -1,7 +1,7 @@
 # Evidence
 
-What each rule rests on, for whoever revises this skill. Agents writing prose don't need
-this file.
+What each rule in the `prose` skill (`global/skills/prose/`) rests on, for whoever
+changes a rule. It lives outside the skill so it's never installed or loaded with it.
 
 ## Sources
 
