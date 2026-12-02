@@ -22,6 +22,9 @@ book-wide sweeps and blind comparisons.
   statement did.
 - Require workers who narrow a claim to reread the paragraph and its neighbors, because
   narrowed claims get spliced in without checking surrounding sentences.
+- Fixes and style edits drop a sentence's point, a condition, or the case that flips a
+  verdict. Run style edits as separate PRs after correctness fixes merge, and have the
+  gate on each flag any changed sentence that loses one of these.
 - Split a whole-book review into page ranges at a pinned revision, because it doesn't
   fit one turn, and ask for the ranges not covered.
 - Ask cheap goal readers to search the book and quote the passage that should have
