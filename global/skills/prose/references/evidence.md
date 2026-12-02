@@ -49,22 +49,6 @@ this file.
 
 ## Revising
 
-These rules already hold the user's taste, so a new project needs no blind round. Run one
-only to change a rule or to cover writing the rules haven't been tested on, such as
-READMEs, PR descriptions and commits.
-
-- Show each pair blind and in full: random order, no description of the change, nothing
-  summarized in brackets, "can't tell" apart from "tie", and a skip for material the
-  user hasn't studied.
-- Use the same writer on both sides, so the pair measures the edit, not the writers.
-  Vary one thing per pair where you can, and add pairs where two candidate rules
-  disagree.
-- Pairs that differ in structure, such as order or a linking sentence, work on
-  unstudied material. Pairs that differ by one technical clause need material the user
-  has studied.
-- Seal predicted picks before reading the results, and change a rule only when new picks
-  disagree with it.
-- Isolated pairs favor the longer, self-contained version, so check pacing by reading
-  whole documents.
-- A model from another family that derives rules from the raw picks, without your
-  conclusions, checks your reading.
+Don't run more blind rounds with the user. Change a rule when the user corrects it, or
+when you and a reviewer from another model family both judge the change right, and record
+the reason in the table above.
