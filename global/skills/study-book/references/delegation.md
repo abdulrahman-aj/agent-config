@@ -48,9 +48,14 @@ book-wide sweeps and blind comparisons.
   verdict that proved nothing.
 - To learn the user's prose taste, show short pairs of one or two sentences with a
   line of context, a skip option for material they haven't studied, and the same writer
-  on both sides. A comparison across writers measured the writers, and paragraph pairs
-  on unstudied material couldn't be judged. Seal predicted picks before reading the
-  results, and adopt a rule only if it predicts them.
+  on both sides. A comparison across writers measured the writers. Pairs that differ in
+  structure, such as order or a linking sentence, can be judged on unstudied material;
+  pairs that differ by one technical clause can't, so leave those to a fact-checker.
+  Show every pair in full, never with part summarized in brackets, and offer "can't
+  tell" apart from "tie". Seal predicted picks before reading the results, and adopt a
+  rule only if it predicts them. Isolated pairs favor the more self-contained, longer
+  version, so check pacing with whole-section reads. A model from another family that
+  derives rules from the raw picks, without your conclusions, checks your reading.
 - Run a blind comparison on condensed or removed passages before merging them; related
   cuts can share one comparison, with each deletion shown in its surrounding passage.
   Comparing before merging avoids rework.
