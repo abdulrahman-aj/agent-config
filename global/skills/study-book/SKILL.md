@@ -120,18 +120,21 @@ below.
   checking for every, any, only or always, a single outcome where the real one depends
   on conditions such as timing, order or input, one tool's or case's behavior stated as a
   general rule, and summaries that drop the conditions making a claim true.
-- When editing prose that reads well, leave a sentence alone unless it stacks
-  independent claims, such as two cases joined by a semicolon or a list hung off a
-  colon, or needs decoding. When you split one, put the point first and keep sequence
-  words such as before, while and then, and openers that tie it to the previous
-  sentence. Prefer plain words to compressed terms, but don't swap ordinary technical
+- When editing prose that reads well, leave a sentence alone unless it needs decoding or
+  is overloaded: roughly 35 words or more that chain cases with a semicolon, hang a list
+  off a colon, or interleave options with their caveats. When you split one, put
+  the main claim before caveats and details, keep framing conditions and linking
+  openers at the front, and keep sequence and cause words such as before, while, then,
+  so and because. Prefer plain words to compressed terms, but don't swap ordinary technical
   terms for longer paraphrases. State positions in plain first person, never under a
   label such as "My position:".
 - Spend editing effort on joins between paragraphs and sections, not on polishing
-  sentences. A sentence that ties an opening to what came before, restates a term
-  defined far back, names the idea before the machinery, or ends a section on the need
-  the next one answers earns its length, so tightening passes must keep it. Keep each
-  such addition to a sentence or two, and judge pacing by reading whole chapters.
+  sentences. A sentence that ties a section's opening to what came before, restates a
+  term defined far back, opens on a concrete actor and what breaks, names the idea
+  before the machinery, or ends a section on the need the next one answers earns its
+  length, so tightening passes must keep it. Bridge a section break on one side, not
+  both, keep each such addition to a sentence or two, and judge pacing by reading whole
+  chapters.
 
 ## Review and finish
 
@@ -151,8 +154,8 @@ below.
   reader would do or believe wrongly, or they flag claims that are incomplete but mislead
   no one. Cut a wrong claim the point doesn't need, and limit other fixes to the words
   that stop the mistake. A clause that answers the question its sentence raises, such as
-  what happens past a limit, stays even when a gate added it; a qualifier that answers no
-  reader question goes. Narrow a
+  what happens past a limit, stays even when a gate added it. Cut a qualifier only if it
+  answers no reader question and the claim stays true without it. Narrow a
   claim before extending a worked example; when each round's findings land in prior
   additions, re-cut the scope.
 - After every batch, build and read changed sections with neighbors; before each blind
