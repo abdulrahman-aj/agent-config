@@ -1,6 +1,6 @@
 # Long-form prose
 
-For books, tutorials, guides and multi-section docs, on top of the core rules in
+For guides, design docs, tutorials, long READMEs and other multi-section writing, on top of the core rules in
 `SKILL.md`. Don't apply these to commits, PR descriptions or short READMEs.
 
 - Spend editing effort on joins between paragraphs and sections, not on polishing
@@ -18,6 +18,6 @@ For books, tutorials, guides and multi-section docs, on top of the core rules in
   on this below."
 - Ask the question a section answers, keep the condition that makes it hard, and answer
   it right away or open the passage that does.
-- These rules add words, and comparing passages one at a time can't show a chapter that
-  drags. Keep each addition to a sentence or two, and judge pacing by reading whole
-  chapters.
+- These rules add words, and comparing passages one at a time can't show a document that
+  drags. Keep each addition to a sentence or two, and judge pacing by reading the whole
+  document.

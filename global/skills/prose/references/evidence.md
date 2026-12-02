@@ -44,11 +44,27 @@ this file.
 | No em dashes | Corrections: a standing rule from the user |
 | Other AI tells | Inherited |
 | Long-form: section bridges, problem before pattern, end on the next need, keep a question's hard condition | Blind pairs: round 4, 7 of 8, plus the one original that won keeping its question's condition |
-| Long-form: bridge once; keep additions short; judge pacing by whole chapters | Judgment: one-at-a-time pairs favored the longer, self-contained version (28 of 38 unequal pairs) and can't show drag |
+| Long-form: bridge once; keep additions short; judge pacing by whole documents | Judgment: one-at-a-time pairs favored the longer, self-contained version (28 of 38 unequal pairs) and can't show drag |
 | Terse commit subjects, table cells and checklists | Judgment: no direct evidence; short-form writing hasn't been tested blind |
 
 ## Revising
 
-Seal predicted picks before reading new results, and change a rule only when new picks
-disagree with it. Test one variable per pair where you can, and test rules that would
-apply to short writing on real READMEs, PR descriptions and commits.
+These rules already hold the user's taste, so a new project needs no blind round. Run one
+only to change a rule or to cover writing the rules haven't been tested on, such as
+READMEs, PR descriptions and commits.
+
+- Show each pair blind and in full: random order, no description of the change, nothing
+  summarized in brackets, "can't tell" apart from "tie", and a skip for material the
+  user hasn't studied.
+- Use the same writer on both sides, so the pair measures the edit, not the writers.
+  Vary one thing per pair where you can, and add pairs where two candidate rules
+  disagree.
+- Pairs that differ in structure, such as order or a linking sentence, work on
+  unstudied material. Pairs that differ by one technical clause need material the user
+  has studied.
+- Seal predicted picks before reading the results, and change a rule only when new picks
+  disagree with it.
+- Isolated pairs favor the longer, self-contained version, so check pacing by reading
+  whole documents.
+- A model from another family that derives rules from the raw picks, without your
+  conclusions, checks your reading.

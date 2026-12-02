@@ -1,13 +1,13 @@
 ---
 name: prose
-description: The user's prose rules. Use when writing or editing text people read, such as Markdown docs, READMEs, PR descriptions, commit messages, books and guides; not for code.
+description: The user's prose rules. Use when writing or editing text people read, such as Markdown docs, READMEs, PR descriptions, commit messages and guides; not for code.
 ---
 
 # Prose
 
-Apply these rules to all text people read. For books, tutorials, guides and other
-multi-section explanations, also load `references/long-form.md`. Commit subject lines,
-table cells and checklists may be terse and verb-first. `references/evidence.md` records
+Apply these rules to all text people read. For guides, design docs, tutorials, long
+READMEs and other multi-section writing, also load `references/long-form.md`. Commit
+subject lines, table cells and checklists may be terse and verb-first. `references/evidence.md` records
 what each rule rests on; read it before changing a rule, not while writing.
 
 ## Edit lightly
