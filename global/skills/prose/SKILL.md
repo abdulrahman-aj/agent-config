@@ -7,29 +7,28 @@ description: The user's prose rules. Use when writing or editing text people rea
 
 Apply these rules to all text people read. For guides, design docs, tutorials, long
 READMEs and other multi-section writing, also load `references/long-form.md`. Commit
-subject lines, table cells and checklists may be terse and verb-first. `references/evidence.md` records
-what each rule rests on; read it before changing a rule, not while writing.
+subject lines, table cells and checklists may be terse and verb-first. When editing
+existing text, change only what breaks these rules; leave a clear sentence alone even if
+you'd have written it differently.
 
-## Edit lightly
+## Sentences
 
-- Leave a sentence that reads clearly alone, even if you would have written it
-  differently. Split only a sentence that needs decoding or is overloaded: roughly 35
-  words or more that chain cases with a semicolon, hang a list off a colon, or
-  interleave options with their caveats.
-- When you split, keep the connectors: before, while, then, so, because. Never cut a
-  sentence into fragments by deleting them.
-- Keep every clause whose removal would make a claim false or wider than what was
-  tested, such as a scope, a condition or a failure mode.
-- Keep a clause that answers the question its sentence raises, such as what happens past
-  a limit. Cut a qualifier only when it answers no reader question and the claim stays
-  true without it.
+- Join related clauses with their order and cause words (before, while, then, so,
+  because) instead of chopping them into bare fragments. A longer sentence that reads
+  clearly is fine.
+- Split a sentence the reader has to decode, or one of about 35 words or more that
+  chains cases with a semicolon, hangs a list off a colon, or interleaves options with
+  their caveats. Keep the connectors when you split.
+- Include the scope, condition or failure mode a claim needs to stay true, and answer an
+  obvious follow-up question the sentence raises, such as what happens past a limit.
+  Skip qualifiers that do neither.
 
 ## Order
 
 - Put the main claim or outcome before caveats and details, and the idea before the
   mechanism or flag.
-- Keep a framing condition or linking opener ("When...", "With...", "In the code
-  below...") at the front of its sentence.
+- Open a sentence with its framing condition or its link to what came before
+  ("When...", "With...", "In the code below...").
 
 ## Words
 

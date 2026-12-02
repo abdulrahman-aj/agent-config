@@ -8,6 +8,8 @@ Personal T3/harness config, deployed to `$HOME`.
 - `home/`: files stowed 1:1 (e.g. `home/.config/opencode/`).
 - `hosts/<hostname>/`: files stowed 1:1 on that machine only.
 - `scripts/link-shared.sh`: the 1:N fan-out links plus stale-link repair.
+- `docs/`: notes for maintaining this repo; never deployed. Read
+  `docs/prose-evidence.md` before changing a rule in `global/skills/prose/`.
 
 Placement rule: 1:1 files live under `home/` (or `hosts/<hostname>/`), and 1:N links go in the link script.
 
