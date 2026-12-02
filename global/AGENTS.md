@@ -36,6 +36,7 @@ If no agent started you and you delegate:
 
 * Brief fully: how to verify, what is known and the open questions. For a long job, write the literal `agent-wait` steps. When the work adds or changes a test or rule, list the project's own solutions that must still pass.
 * Workers sign commits with their own model's trailer, never yours.
+* Never mention quota, cost or time pressure to a child, because it makes the child cut checks. Plan around quota yourself: order the work, and ask for findings to be written down as they're confirmed.
 * Start implementers and strong gates yourself. Never brief a worker to start them.
 * Run at most four Opus children at once, and at most two each of Neon and Sol. Cheap models may fan out.
 * Load `request-review` before briefing a reviewer or acting on its findings. Tell an implementer to load `request-review` and get up to two low-cost reviews before returning.
