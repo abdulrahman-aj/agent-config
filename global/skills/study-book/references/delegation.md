@@ -13,8 +13,8 @@ book-wide sweeps and blind comparisons.
   example wins.
 - Name each section's neighbors when parallel workers draft or edit sections, or workers
   place sections where their brief suits.
-- Tell prose workers to follow the plan's style rules, load `unslop` and write no
-  recaps, because they skip style rules otherwise.
+- Tell prose workers to follow the plan's style rules, load `prose` with its long-form
+  reference and write no recaps, because they skip style rules otherwise.
 - Forbid workers from editing checks or tests to pass and from deleting a failure
   demonstration they couldn't replay. Require a hard demonstration to replay or be
   reported, and ask for the smallest correct fix, checked for the same bug in a new
@@ -43,9 +43,9 @@ book-wide sweeps and blind comparisons.
   starting point such as the tool's own list of known pitfalls, and rerun; one sweep
   found two of six known hits. Even full recall yields leads, not proof that nothing is
   left.
-- Compare two versions blind using random labels, no description of the change,
-  randomized order and ties allowed. A primed comparison once returned a unanimous
-  verdict that proved nothing.
-- Run a blind comparison on condensed or removed passages before merging them; related
-  cuts can share one comparison, with each deletion shown in its surrounding passage.
-  Comparing before merging avoids rework.
+- Have model readers, not the user, compare two versions blind using random labels, no
+  description of the change, randomized order and ties allowed. A primed comparison once
+  returned a unanimous verdict that proved nothing.
+- Run such a blind comparison on condensed or removed passages before merging them;
+  related cuts can share one comparison, with each deletion shown in its surrounding
+  passage. Comparing before merging avoids rework.
