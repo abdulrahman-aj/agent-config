@@ -46,19 +46,6 @@ book-wide sweeps and blind comparisons.
 - Compare two versions blind using random labels, no description of the change,
   randomized order and ties allowed. A primed comparison once returned a unanimous
   verdict that proved nothing.
-- To learn the user's prose taste, test both short passages of one to three sentences
-  and whole paragraphs such as section openings and transitions, with enough
-  surrounding context to judge links and repetition, a skip option for material they
-  haven't studied, and the same writer on both sides, so the test measures the edit
-  rather than the writers. Pairs that differ in structure, such as order or a linking
-  sentence, can be judged on unstudied material; pairs that differ by one technical
-  clause can't, so test those only on material the user has studied.
-  Show every pair in full, never with part summarized in brackets, and offer "can't
-  tell" apart from "tie". Vary one thing per pair where you can, and add pairs where two
-  candidate rules disagree. Seal predicted picks before reading the results, and adopt a
-  rule only if it predicts them. Isolated pairs favor the more self-contained, longer
-  version, so check pacing with whole-section reads. A model from another family that
-  derives rules from the raw picks, without your conclusions, checks your reading.
 - Run a blind comparison on condensed or removed passages before merging them; related
   cuts can share one comparison, with each deletion shown in its surrounding passage.
   Comparing before merging avoids rework.
