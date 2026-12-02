@@ -23,9 +23,9 @@ Placement rule: 1:1 files live under `home/` (or `hosts/<hostname>/`), and 1:N l
 
 ## Editing rules and skills
 
-- Keep a rule only if a strong model breaks it without the rule or can't know it (a
-  preference, a machine fact). Cut general craft that strong models already follow.
-- Decide who reads a rule and when before you reword it, and put it in that file: global
+- Keep a rule only if a strong model breaks it without the rule or can't know it, such as
+  a preference or a machine fact.
+- Before rewording a rule, decide who reads it and when, and put it there: global
   `AGENTS.md` for every task, a skill for its task.
-- Before compressing text that passed review, list each clause and the case it covers.
-  Keep every clause; if the text can't get shorter without losing one, leave it long.
+- Before compressing reviewed text, list each clause and the case it covers. Keep every
+  clause.
