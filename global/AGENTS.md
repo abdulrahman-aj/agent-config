@@ -27,7 +27,6 @@
 * **PRs only.** Land work through PRs. Never push to main or rewrite history.
 * **Merges.** Ask to merge separately, after the user sees the final diff, unless the project grants merge authority.
 * **Public repos.** Never name or quote private projects in them.
-* **Sudo.** Redirect a password file into `sudo -S` alone, never a pipe or chain, where another command could echo it.
 
 # Delegation
 
