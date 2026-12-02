@@ -18,18 +18,20 @@ this file.
     marked 10 "Not studied" and kept the gate's words in all 4 they judged, against the
     sealed predictions.
   - A model from another family derived the same main rules from the raw picks without
-    seeing anyone's conclusions. Checked by leaving one of rounds 1 to 4 out at a time,
-    its rules picked right in 31 of the 32 pairs they covered.
+    seeing anyone's conclusions. Checked after the fact by leaving one of rounds 1 to 4
+    out at a time, its rules picked right in 31 of the 32 pairs they covered; 5 pairs
+    fell outside every rule, and round 5 tested a separate axis.
 - **Corrections.** Things the user said directly while reviewing work.
 - **Inherited.** Rules carried over from the retired `unslop` skill. They target habits
   models show unprompted, and no pick contradicted them. The blind pairs never contained
   them, so "untested" here means they never came up, not that they're doubtful.
+- **Judgment.** Guardrails and scope limits where blind pairs can't yet tell.
 
 ## Rules
 
 | Rule | Evidence |
 |---|---|
-| Leave clear sentences alone; split only overloaded ones (about 35+ words) | Blind pairs: splits of linked sentences lost 8 of 9 in round 3; every sentence over about 35 words that chained cases lost to a split (4 of 4) |
+| Leave clear sentences alone; split only overloaded ones (about 35+ words) | Blind pairs: style rewrites lost 8 of 9 in round 3, and splits of clear linked sentences lost 10 of 11 across rounds 1 to 3; every overloaded sentence of about 35+ words (semicolon chains, colon lists, interleaved options) lost to a split (4 of 4) |
 | Keep connectors when splitting | Blind pairs: 7 of 7 where a rewrite deleted when, while, before, because, so or then; a user note on keeping "before" |
 | Keep clauses that keep a claim true | Corrections: style passes dropped conditions that correctness gates had to restore |
 | Keep a clause that answers the question its sentence raises | Blind pairs: round 5, 4 of 4 judged (small; 10 unstudied); a user note: "I'd ask what happens past that" |

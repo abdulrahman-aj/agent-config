@@ -11,8 +11,8 @@ For books, tutorials, guides and multi-section docs, on top of the core rules in
   sentence, not an added sentence.
 - Bridge a section break once, either at the end of one section or at the start of the
   next, not both.
-- Tell a problem with the running example's people and what breaks before you name the
-  pattern or concept that solves it.
+- Tell a problem with concrete actors and what breaks (the running example's people,
+  when there is one) before you name the pattern or concept that solves it.
 - Name the idea in one plain sentence before the internals, flags or listings.
 - End a section on the need the next one answers, not on an announcement such as "More
   on this below."
