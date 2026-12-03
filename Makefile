@@ -1,4 +1,4 @@
-.PHONY: all install check test uninstall help check-prereqs setup
+.PHONY: all install check test uninstall help check-prereqs setup t3-insights-extract
 
 TARGET ?= $(HOME)
 # Picks hosts/<HOST>/, stowed on top of home/ for per-machine files.
@@ -32,6 +32,7 @@ test: check-prereqs
 	@python3 tests/test-heavy.py
 	@python3 tests/test-ai-usage.py
 	@python3 tests/test-study-book.py
+	@python3 tests/test-t3-insights.py
 
 uninstall:
 	@if [ -d "$(TARGET)" ] && $(HAS_HOST); then $(HOST_STOW) -D "$(HOST)"; fi
@@ -45,11 +46,18 @@ check-prereqs:
 setup:
 	npm install --global ccusage
 
+# Evidence digest of this machine's T3 history for the t3-insights skill.
+SINCE ?= 7d
+t3-insights-extract:
+	@python3 global/skills/t3-insights/extract.py --since "$(SINCE)" \
+		--out "$(HOME)/.cache/agent-config/t3-insights/$$(date -u +%F)/local.json"
+
 help:
 	@echo "install (default) - deploy or refresh the shared links (run after adding/removing skills, or to repair links)"
 	@echo "check             - dry-run without changing installed paths; picks up newly added skills"
 	@echo "test              - test deployment and preservation in a temporary home"
 	@echo "uninstall         - remove managed links (run before deleting the checkout)"
 	@echo "setup             - install helper tooling (ccusage)"
+	@echo "t3-insights-extract - digest this machine's T3 history (SINCE=7d or an ISO time)"
 	@echo "TARGET=/path      - deploy for another home (with install, check)"
 	@echo "HOST=name         - stow hosts/<name>/ instead of the hostname's folder"
