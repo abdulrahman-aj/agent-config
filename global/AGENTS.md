@@ -38,7 +38,7 @@ If no agent started you and you delegate:
 * Workers sign commits with their own model's trailer, never yours.
 * Start implementers and strong gates yourself. Never brief a worker to start them.
 * Run at most four Opus children at once, and at most two each of Neon and Sol. Cheap models may fan out.
-* Load `request-review` before briefing a reviewer or acting on its findings. Tell an implementer to load `request-review` and get up to two low-cost reviews before returning.
+* Load `request-review` before briefing a reviewer or acting on its findings. Tell an implementer to load `request-review` and get up to two low-cost reviews from another family before returning, or none when no such model has quota.
 * **In T3:**
   * Send follow-ups and re-checks to the child that did the work (`t3_thread_send`), not a new `delegate_task`, so it keeps its context. This overrides T3's own rule.
   * Never start a new child for work that a stalled or quota-failed child still holds; resume that child instead.
