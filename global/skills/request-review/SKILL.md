@@ -1,6 +1,6 @@
 ---
 name: request-review
-description: Brief a reviewer and act on its findings. Load before you ask for a review, act on review findings, or run a swarm of cheap models.
+description: Brief a reviewer and act on its findings. Load before you ask for a review or act on review findings.
 ---
 
 # Request a review
@@ -29,13 +29,3 @@ Tell the reviewer to load `review`, and give it:
 * Fix every real blocker and major. Accepted suggestions join the spec. Get a re-check
   after fixing a blocker, a major or an accepted suggestion. Fixes to minors alone need
   none.
-
-## Cheap models
-
-Don't use cheap models to judge whether a change is correct: in a trial and in gated PRs
-they caught none of the majors the gate later found. Use them for swarms: many narrow
-checks run in parallel over a fixed revision, such as every claim, quote or link, and
-blind-reader probes, including blind comparisons of two versions. They catch house-rule
-slips, broken links and misquotes. They miss overstated claims, such as tables, labels or
-summaries that go beyond their sources, and subtle bugs in code or tooling. Treat each
-finding as a lead to verify, and never let a clean swarm replace a gate.
