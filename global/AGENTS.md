@@ -38,7 +38,7 @@ If no agent started you and you delegate:
 * Workers sign commits with their own model's trailer, never yours.
 * Start implementers and strong gates yourself. Never brief a worker to start them.
 * Run at most four Opus children at once, and at most two each of Neon and Sol. Cheap models may fan out.
-* Load `request-review` before briefing a reviewer or acting on its findings. Gate work with the first of Sol, Neon and Opus that has quota and isn't from the author's family. If none qualifies, wait. Implementers return without cheap reviews.
+* Load `request-review` before briefing a reviewer or acting on its findings. Gate with the first of Sol, Neon and Opus that has quota and isn't from the author's family, or wait.
 * **In T3:**
   * Send follow-ups and re-checks to the child that did the work (`t3_thread_send`), not a new `delegate_task`, so it keeps its context. This overrides T3's own rule.
   * Never start a new child for work that a stalled or quota-failed child still holds; resume that child instead.
@@ -52,7 +52,7 @@ If no agent started you and you delegate:
 If another agent started you:
 
 * Don't use ask-user or picker tools, because they reach the user instead of the orchestrator. Ask by ending your turn with the question.
-* Don't delegate. The orchestrator starts reviews and swarms.
+* Don't delegate.
 * Don't end your turn while a shell job or harness background task you started is still running, even if your harness says it will wake you. Ending your turn hands control back to the orchestrator, and a background completion wake can still be missed. Run long jobs with `agent-wait start LOG -- CMD`, then `agent-wait wait LOG` (and `agent-wait stop LOG` to cancel; see `agent-wait --help`). On exit 3 (stalled), end your turn and report the job's state and how to resume.
 * If something you don't control (memory, a lock, a quota) blocks you for more than 10 minutes, end your turn and report it.
 
@@ -63,11 +63,11 @@ Pick by quota headroom and fit. Opus is the default workhorse. Use another famil
 | Worker | Family | Model (harness) | Effort | Role | Quota |
 |---|---|---|---|---|---|
 | Opus 5.5 | Claude | `claude-opus-5-5` (Claude Code) | `high` | Default workhorse: design, prose, grilling, orchestration, blind reads and review | plentiful |
-| Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | Architect: design, grilling, orchestration, docs and copy; the second gate in line after Sol | scarce |
-| Sol 6.2 | GPT | `gpt-6.2-sol` (Codex) | `high`; `medium` for small config or doc changes | The default gate. Hard, well-defined implementation and strict fact-checks: use it when work must have zero mistakes | scarce |
-| Haiku 5.5 | Claude | `claude-haiku-5-5` (Claude Code) | `medium` | Research and scoped tasks; swarm fallback when OpenCode is out, though not an outside reader of Claude work; never a gate | cheap |
-| Muse 1.3 | Muse | `opencode-go/muse-spark-1.3-contributor` (OpenCode) | `xhigh` | Swarms: many narrow checks in parallel, such as claims, quotes and links, and blind-reader probes. Leads only, never a review of changes. A monthly cap, so save it for large sweeps | cheap |
-| GLM 5.3 Flash | GLM | `opencode-go/glm-5.3-flash` (OpenCode) | `high` | Second swarm model, paired with Muse for independent reads | cheap |
+| Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | Architect: design, grilling, orchestration, review, docs and copy | scarce |
+| Sol 6.2 | GPT | `gpt-6.2-sol` (Codex) | `high` | Hard, well-defined implementation, strict fact-checks and the strictest reviews: use it when work must have zero mistakes | scarce |
+| Muse 1.3 | Muse | `opencode-go/muse-spark-1.3-contributor` (OpenCode) | `xhigh` | Swarms: many narrow checks in parallel, and blind-reader probes. Leads only | cheap |
+| GLM 5.3 Flash | GLM | `opencode-go/glm-5.3-flash` (OpenCode) | `high` | Second swarm model | cheap |
+| Haiku 5.5 | Claude | `claude-haiku-5-5` (Claude Code) | `medium` | Research, scoped tasks, and swarms when OpenCode is out | cheap |
 
 Before starting work on a scarce model, run `ai-usage --table <provider>` (claude, codex, opencode-go or antigravity) to see its quota: percent used and reset time per window.
 

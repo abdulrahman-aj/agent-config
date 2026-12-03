@@ -16,8 +16,7 @@ Tell the reviewer to load `review`, and give it:
 * **Scope.** Ask it to flag deleted comments and edits beyond the task.
 * **Settled findings.** Findings rejected in earlier gates, with reasons.
 * **Re-checks.** Name the earlier findings. Send it to the same reviewer, in its existing
-  thread, unless that reviewer's family wrote the fix or it has no quota. Then use the
-  next eligible gate.
+  thread, unless that reviewer's family wrote the fix or it has no quota.
 
 ## Act on gate findings
 
