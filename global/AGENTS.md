@@ -65,7 +65,7 @@ Pick by quota headroom and fit. Opus is the default workhorse. Use another famil
 | Opus 5.5 | Claude | `claude-opus-5-5` (Claude Code) | `high` | Default workhorse: design, prose, grilling, orchestration, blind reads and review | plentiful |
 | Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | Architect: design, grilling, orchestration, review, docs and copy | scarce |
 | Sol 6.2 | GPT | `gpt-6.2-sol` (Codex) | `high` | Hard, well-defined implementation, strict fact-checks and the strictest reviews: use it when work must have zero mistakes | scarce |
-| Muse 1.3 | Muse | `opencode-go/muse-spark-1.3-contributor` (OpenCode) | `xhigh` | Swarms: many narrow checks in parallel, and blind-reader probes. Leads only | cheap |
+| Muse 1.3 | Muse | `opencode-go/muse-spark-1.3-contributor` (OpenCode) | `xhigh` | Swarms: many narrow checks in parallel, and blind reads. Leads only | cheap |
 | GLM 5.3 Flash | GLM | `opencode-go/glm-5.3-flash` (OpenCode) | `high` | Second swarm model | cheap |
 | Haiku 5.5 | Claude | `claude-haiku-5-5` (Claude Code) | `medium` | Research, scoped tasks, and swarms when OpenCode is out | cheap |
 
