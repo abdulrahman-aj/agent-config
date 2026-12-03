@@ -38,7 +38,7 @@ If no agent started you and you delegate:
 * Workers sign commits with their own model's trailer, never yours.
 * Start implementers and strong gates yourself. Never brief a worker to start them.
 * Run at most four Opus children at once, and at most two each of Neon and Sol. Cheap models may fan out.
-* Load `request-review` before briefing a reviewer or acting on its findings. Tell an implementer to load `request-review` and get up to two low-cost reviews before returning.
+* Load `request-review` before briefing a reviewer or acting on its findings. Tell an implementer to load `request-review` and get up to two low-cost reviews from another family before returning, or none when no such model has quota.
 * **In T3:**
   * Send follow-ups and re-checks to the child that did the work (`t3_thread_send`), not a new `delegate_task`, so it keeps its context. This overrides T3's own rule.
   * Never start a new child for work that a stalled or quota-failed child still holds; resume that child instead.
@@ -66,7 +66,6 @@ Pick by quota headroom and fit. Opus is the default workhorse. Use another famil
 | Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | Architect: design, grilling, orchestration, review, docs and copy | scarce |
 | Sol 6.2 | GPT | `gpt-6.2-sol` (Codex) | `high` | Hard, well-defined implementation, strict fact-checks and the strictest reviews: use it when work must have zero mistakes | scarce |
 | Haiku 5.5 | Claude | `claude-haiku-5-5` (Claude Code) | `medium` | Research, scoped tasks and first-pass review leads; never the approving review of Claude work | cheap |
-| Luna 6 | GPT | `gpt-6-luna` (Codex) | `high` | Blind reads and scoped tasks; a cheap cross-family reader of Claude work. Weak at diff correctness (caught no planted majors in a trial), so never a gate | cheap |
 | Muse 1.3 | Muse | `opencode-go/muse-spark-1.3-contributor` (OpenCode) | `xhigh` | Default for research, scoped tasks and low-cost reviews | cheap |
 | GLM 5.3 Flash | GLM | `opencode-go/glm-5.3-flash` (OpenCode) | `high` | Fallback and second low-cost reviewer | cheap |
 
