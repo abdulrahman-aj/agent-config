@@ -63,7 +63,7 @@ Pick by quota headroom and fit. Opus is the default workhorse. Use another famil
 | Worker | Family | Model (harness) | Effort | Role | Quota |
 |---|---|---|---|---|---|
 | Opus 5.5 | Claude | `claude-opus-5-5` (Claude Code) | `high` | Default workhorse: design, prose, grilling, orchestration, blind reads and review | plentiful |
-| Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | Architect: design, grilling, orchestration, docs and copy; the gate when Sol is out of quota or from the author's family | scarce |
+| Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | Architect: design, grilling, orchestration, docs and copy; the second gate in line after Sol | scarce |
 | Sol 6.2 | GPT | `gpt-6.2-sol` (Codex) | `high`; `medium` for small config or doc changes | The default gate. Hard, well-defined implementation and strict fact-checks: use it when work must have zero mistakes | scarce |
 | Haiku 5.5 | Claude | `claude-haiku-5-5` (Claude Code) | `medium` | Research and scoped tasks; swarm fallback when OpenCode is out, though not an outside reader of Claude work; never a gate | cheap |
 | Muse 1.3 | Muse | `opencode-go/muse-spark-1.3-contributor` (OpenCode) | `xhigh` | Swarms: many narrow checks in parallel, such as claims, quotes and links, and blind-reader probes. Leads only, never a review of changes. A monthly cap, so save it for large sweeps | cheap |
