@@ -66,7 +66,6 @@ Pick by quota headroom and fit. Opus is the default workhorse. Use another famil
 | Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | Architect: design, grilling, orchestration, review, docs and copy | scarce |
 | Sol 6.2 | GPT | `gpt-6.2-sol` (Codex) | `high` | Hard, well-defined implementation, strict fact-checks and the strictest reviews: use it when work must have zero mistakes | scarce |
 | Haiku 5.5 | Claude | `claude-haiku-5-5` (Claude Code) | `medium` | Research, scoped tasks and first-pass review leads; never the approving review of Claude work | cheap |
-| Luna 6 | GPT | `gpt-6-luna` (Codex) | `high` | Blind reads and scoped tasks; a cheap cross-family reader of Claude work. Weak at diff correctness (caught no planted majors in a trial), so never a gate | cheap |
 | Muse 1.3 | Muse | `opencode-go/muse-spark-1.3-contributor` (OpenCode) | `xhigh` | Default for research, scoped tasks and low-cost reviews | cheap |
 | GLM 5.3 Flash | GLM | `opencode-go/glm-5.3-flash` (OpenCode) | `high` | Fallback and second low-cost reviewer | cheap |
 
