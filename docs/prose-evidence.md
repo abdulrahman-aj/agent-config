@@ -45,6 +45,7 @@ changes a rule. It lives outside the skill so it's never installed or loaded wit
 | Other AI tells | Inherited |
 | Long-form: section bridges, problem before pattern, end on the next need, keep a question's hard condition | Blind pairs: round 4, 7 of 8, plus the one original that won keeping its question's condition |
 | Long-form: bridge once; keep additions short; judge pacing by whole documents | Judgment: one-at-a-time pairs favored the longer, self-contained version (28 of 38 unequal pairs) and can't show drag |
+| Three or more parallel named items in a bold-lead list; a table for two or more attributes; numbered steps | A user note: three definitions written as consecutive paragraphs were hard to scan beside a bold-lead list of similar items; the user chose bold-lead lists |
 | Terse commit subjects, table cells and checklists | Judgment: no direct evidence; short-form writing hasn't been tested blind |
 
 ## Revising

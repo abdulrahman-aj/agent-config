@@ -31,8 +31,8 @@ you'd have written it differently.
   ("When...", "With...", "In the code below...").
 - Put three or more parallel named items, such as kinds, variants or definitions, in a
   list whose items each open with a bold name followed by new detail. Use a table when
-  they vary on two or more attributes, and a numbered list for ordered steps. Keep the
-  reasoning that connects them in prose after the list.
+  they vary on two or more attributes, and a numbered list for ordered steps. Keep
+  reasoning in prose.
 
 ## Words
 
