@@ -36,11 +36,6 @@ Fan-outs (one source, many homes) are linked by `scripts/link-shared.sh` instead
 
 Native directories remain real, so separately installed skills coexist.
 
-T3 runs Gemini through its Antigravity provider. `binaryPath: agy` makes it use the `agy` CLI that dotfiles installs
-with the other harnesses, instead of a runtime T3 downloads. T3 gives `agy` a private profile, so signing in from a
-terminal doesn't sign T3 in: sign in once per machine in T3's Antigravity provider settings. T3 0.1.11 or newer is
-needed for that profile to pick up `~/.gemini/AGENTS.md` and for sign-in on a headless host such as msi-dux.
-
 `~/.claude/settings.json` is plain JSON, so its reasons live here. It compacts at 400k (about 367k in practice)
 instead of the ~967k default, because every request re-reads the whole context, and pins the 1-hour prompt cache.
 Leave `subagentPromptCacheTtl` unset: T3 would apply it to delegate children, whose cache would then expire during
