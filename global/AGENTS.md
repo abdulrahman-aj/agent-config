@@ -23,7 +23,12 @@
 * **File locations.** Never put logs, evidence, dumps or scratch files at the top level of `~`. Put logs and evidence under the worktree's `out/`, reusable data under `~/.local/share/<project>/`, caches under `~/.cache/<project>/`, and scratch in `/tmp` or the session scratchpad. Delete scratch when done.
 * **Bug discipline.** Fix the root cause, not the symptom. Add a regression test when the bug could plausibly recur.
 * **Porting.** Document omissions and divergences in the target repository.
-* **Review.** Before the user sees work, another family reviews it (the Family column in Model selection). Sol reviews Claude work, Opus reviews Sol's work, and Sol or Opus reviews Neon's or other work, whichever has quota. Neon doesn't do routine reviews, so if no eligible reviewer has quota, schedule a wake for the earliest reset. Check YAGNI first.
+* **Review.** Before the user sees work, a model from a family other than the author's reviews it (the Family column in Model selection):
+  * **Claude work.** Sol reviews it.
+  * **Sol's work.** Opus reviews it.
+  * **Neon's or other work.** Sol or Opus, whichever has quota, reviews it.
+
+  Neon doesn't do routine reviews, so if no eligible reviewer has quota, schedule a wake for the earliest reset. Check YAGNI first.
 * **PRs only.** Land work through PRs. Never push to main or rewrite history.
 * **Merges.** Ask to merge separately, after the user sees the final diff, unless the project grants merge authority.
 * **Public repos.** Never name or quote private projects in them.
@@ -63,7 +68,7 @@ Pick by quota headroom and fit. Opus is the default workhorse, and Sol is a seco
 | Worker | Family | Model (harness) | Effort | Role | Quota |
 |---|---|---|---|---|---|
 | Opus 5.5 | Claude | `claude-opus-5-5` (Claude Code) | `high` | Default workhorse: design, orchestration, briefs, grilling, prose and user-facing docs, blind reads, review and judgment about people or taste | plentiful |
-| Sol 6.2 | GPT | `gpt-6.2-sol` (Codex) | `high` | Second workhorse: implementation with precise contracts (concurrency, state machines, security boundaries), strict fact-checks, debugging from a reproduction, planting faults to prove a test can fail, fresh-clone verification and review. Not for prose or user-facing docs | plentiful |
+| Sol 6.2 | GPT | `gpt-6.2-sol` (Codex) | `high` | Second workhorse: implementation with precise contracts (concurrency, state machines, security boundaries), strict fact-checks, debugging from a reproduction, planting faults to prove a test can fail, fresh-clone verification and review. Not for writing prose or user-facing docs | plentiful |
 | Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | High-leverage roles only: direction, optimization escalation and owning `agent-config` (below) | scarce |
 | Muse 1.3 | Muse | `opencode-go/muse-spark-1.3-contributor` (OpenCode) | `xhigh` | Swarms: many narrow checks in parallel, and blind reads. Leads only | cheap |
 | GLM 5.3 Flash | GLM | `opencode-go/glm-5.3-flash` (OpenCode) | `high` | Second swarm model, for independent reads beside Muse | cheap |
@@ -73,7 +78,7 @@ Neon's three roles:
 
 * **Direction.** Use Neon for architecture, the structure of a project or document, cold reads and choosing between real alternatives.
 * **Optimization escalation.** Escalate when Opus and Sol stall on a measurable target (about two rounds without gain), whether on performance or when tuning prompts, rules and skills.
-* **Owning `agent-config`.** Neon writes or redesigns substantive changes (a new or reworded rule, a restructured skill). Opus writes small mechanical edits (a path, a typo, a model id) for Sol to review, and Neon reviews one only if it changes how a rule reads.
+* **Owning `agent-config`.** Neon writes or redesigns substantive changes (a new or reworded rule, a restructured skill). Opus writes small mechanical edits (a path, a typo, a model id), and Neon reviews one as well only when it changes how a rule reads.
 
 Before starting work on a scarce model, run `ai-usage --table <provider>` (claude, codex, opencode-go or antigravity) to see its quota: percent used and reset time per window.
 
