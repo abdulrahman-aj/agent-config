@@ -13,7 +13,6 @@ Tell the reviewer to load `review`, and give it:
   narrow its own spec. For rules or structure, ask where each line belongs as well as what
   it means.
 * **Correct alternatives.** The project's own solutions that the task still supports.
-* **Scope.** Ask it to flag deleted comments and edits beyond the task.
 * **Settled findings.** Findings rejected in earlier gates, with reasons.
 * **Re-checks.** Name the earlier findings. Send it to the same reviewer, in its existing
   thread, unless that reviewer's family wrote the fix or it has no quota.
