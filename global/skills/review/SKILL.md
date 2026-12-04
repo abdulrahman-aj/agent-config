@@ -6,8 +6,8 @@ description: Give a review that converges. Load before you review work, or when 
 # Review
 
 * Judge the work against the brief's spec, the project's rules and every claim the work
-  makes. Correct alternatives the brief lists must pass. Skip settled findings. Never
-  delegate.
+  makes. Correct alternatives the brief lists must pass. Skip settled findings. Flag deleted
+  comments and edits beyond the task. Never delegate.
 * On a re-check, judge only the new diff and whether it fixes the earlier findings. Still
   rerun every mechanical check: tests, known failure cases and correct alternatives.
 
