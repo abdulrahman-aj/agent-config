@@ -42,7 +42,7 @@ If no agent started you and you delegate:
 * Brief fully: how to verify, what is known and the open questions. For a long job, write the literal `agent-wait` steps. When the work adds or changes a test or rule, list the project's own solutions that must still pass.
 * Workers sign commits with their own model's trailer, never yours.
 * Start implementers and gates yourself. Never brief a worker to start them.
-* Run at most four Opus, four Sol and two Neon children at once. Cheap models may fan out.
+* Run at most four Opus children, four Sol children and one Neon child at once. Cheap models may fan out.
 * Load `request-review` before briefing a reviewer or acting on its findings.
 * **In T3:**
   * Send follow-ups and re-checks to the child that did the work (`t3_thread_send`), not a new `delegate_task`, so it keeps its context. This overrides T3's own rule.
@@ -67,7 +67,7 @@ Pick by quota headroom and fit. Opus is the default workhorse, and Sol is a seco
 
 | Worker | Family | Model (harness) | Effort | Role | Quota |
 |---|---|---|---|---|---|
-| Opus 5.5 | Claude | `claude-opus-5-5` (Claude Code) | `high` | Default workhorse: design, orchestration, briefs, grilling, prose and user-facing docs, blind reads, review and judgment about people or taste | plentiful |
+| Opus 5.5 | Claude | `claude-opus-5-5` (Claude Code) | `high` | Default workhorse: design, orchestration, briefs, grilling, prose and user-facing docs, blind reads, review and judgment or taste | plentiful |
 | Sol 6.2 | GPT | `gpt-6.2-sol` (Codex) | `high` | Second workhorse: implementation with precise contracts (concurrency, state machines, security boundaries), strict fact-checks, debugging from a reproduction, planting faults to prove a test can fail, fresh-clone verification and review. Not for writing prose or user-facing docs | plentiful |
 | Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | High-leverage roles only: direction, optimization escalation and owning `agent-config` (below) | scarce |
 | Muse 1.3 | Muse | `opencode-go/muse-spark-1.3-contributor` (OpenCode) | `xhigh` | Swarms: many narrow checks in parallel, and blind reads. Leads only | cheap |
