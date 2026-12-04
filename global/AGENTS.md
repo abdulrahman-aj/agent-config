@@ -76,7 +76,7 @@ Pick by quota headroom and fit. Opus is the default workhorse, and Sol is a seco
 
 Neon's three roles:
 
-* **Direction.** Use Neon for architecture, the structure of a project or document, cold reads and choosing between real alternatives.
+* **Direction.** Opus handles routine design and drafts or frames the options first. Call Neon when the user asks, or before locking in work costly to redo across a project or document (architecture, top-level structure, real alternatives or a cold read).
 * **Optimization escalation.** Escalate when Opus and Sol stall on a measurable target (about two rounds without gain), whether on performance or when tuning prompts, rules and skills.
 * **Owning `agent-config`.** Neon writes or redesigns substantive changes (a new or reworded rule, a restructured skill). Opus writes small mechanical edits (a path, a typo, a model id), and Neon reviews one as well only when it changes how a rule reads.
 
