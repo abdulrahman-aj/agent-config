@@ -29,6 +29,10 @@ you'd have written it differently.
   mechanism or flag.
 - Open a sentence with its framing condition or its link to what came before
   ("When...", "With...", "In the code below...").
+- Put three or more parallel named items, such as kinds, variants or definitions, in a
+  list whose items each open with a bold name followed by new detail. Use a table when
+  they vary on two or more attributes, and a numbered list for ordered steps. Keep
+  reasoning in prose.
 
 ## Words
 
