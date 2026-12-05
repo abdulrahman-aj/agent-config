@@ -4,7 +4,7 @@ set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
-export XDG_CACHE_HOME="$scratch/cache"
+export XDG_CACHE_HOME="$scratch/cache" HEAVY_JOBS=allow
 checkout="$scratch/checkout with spaces"
 target="$scratch/home with spaces"
 roots=(.agents .claude .config/opencode .gemini/config)
@@ -179,5 +179,15 @@ mkdir "$fresh"
 make -s -C "$checkout" install TARGET="$fresh" HOST=zenbook-dux >/dev/null
 [[ "$(realpath "$fresh/.gemini/config/skills/example")" == "$checkout/global/skills/example" ]] \
     || fail "skill not linked into a fresh home"
+
+policy="$target/.config/environment.d/61-agent-heavy-jobs.conf"
+deploy install HEAVY_JOBS=deny
+(
+    unset AGENT_HEAVY_JOBS
+    source "$policy"
+    [[ "${AGENT_HEAVY_JOBS:-}" == deny ]] || fail "installed policy did not deny"
+)
+deploy install HEAVY_JOBS=allow
+[[ ! -e "$policy" ]] || fail "allow left the heavy policy in place"
 
 echo "Agent Stow deployment test passed"
