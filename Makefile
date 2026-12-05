@@ -11,7 +11,6 @@ HAS_HOST = [ -n "$(HOST)" ] && [ -d "hosts/$(HOST)" ]
 all: install
 
 install: check-prereqs
-	@bash scripts/heavy-policy.sh check "$(TARGET)"
 	@mkdir -p "$(TARGET)"
 	@bash scripts/link-shared.sh clean "$(TARGET)"
 	$(STOW) $(STOW_FLAGS) -R home
@@ -23,7 +22,6 @@ install: check-prereqs
 check: check-prereqs
 	@test -d "$(TARGET)" || { \
 		echo "Target directory is missing: $(TARGET) (run make first)" >&2; exit 1; }
-	@bash scripts/heavy-policy.sh check "$(TARGET)"
 	@bash scripts/link-shared.sh clean --check "$(TARGET)"
 	$(STOW) $(STOW_FLAGS) --simulate -R home
 	@if $(HAS_HOST); then $(HOST_STOW) --simulate -R "$(HOST)"; fi

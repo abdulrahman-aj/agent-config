@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-mode="${1:?usage: heavy-policy.sh install|check|uninstall TARGET}"
+mode="${1:?usage: heavy-policy.sh install|uninstall TARGET}"
 target="$(realpath -m -- "${2:?target home required}")"
 config="$target/.config"
 if [[ "$target" == "$(realpath -m -- "$HOME")" ]]; then
@@ -9,11 +9,6 @@ if [[ "$target" == "$(realpath -m -- "$HOME")" ]]; then
 fi
 dir="$config/environment.d"
 policy="$dir/61-agent-heavy-jobs.conf"
-header='# Managed by agent-config'
-
-managed() {
-    [[ -f "$policy" && ! -L "$policy" ]] && [[ "$(head -n 1 -- "$policy")" == "$header" ]]
-}
 
 portable_host() {
     systemd-detect-virt --quiet 2>/dev/null && return 1
@@ -31,16 +26,8 @@ portable_host() {
 }
 
 case "$mode" in
-    uninstall)
-        if managed; then rm -- "$policy"; fi
-        exit 0
-        ;;
-    install|check)
-        if [[ -e "$policy" || -L "$policy" ]] && ! managed; then
-            printf 'heavy-policy: unmanaged path %s\n' "$policy" >&2
-            exit 1
-        fi
-        ;;
+    uninstall) rm -f -- "$policy"; exit ;;
+    install) ;;
     *) printf 'heavy-policy: unknown operation %s\n' "$mode" >&2; exit 2 ;;
 esac
 
@@ -49,14 +36,13 @@ case "$setting" in
     auto|deny|allow) ;;
     *) printf 'heavy-policy: HEAVY_JOBS must be auto, deny or allow\n' >&2; exit 2 ;;
 esac
-[[ "$mode" == check ]] && exit 0
 
 if [[ "$setting" == deny ]] || { [[ "$setting" == auto ]] && portable_host; }; then
     mkdir -p -- "$dir"
     tmp="$(mktemp -- "$dir/.heavy-jobs.XXXXXX")"
     trap 'rm -f -- "$tmp"' EXIT
-    printf '%s\nAGENT_HEAVY_JOBS=deny\n' "$header" > "$tmp"
+    printf 'AGENT_HEAVY_JOBS=deny\n' > "$tmp"
     mv -fT -- "$tmp" "$policy"
-elif managed; then
-    rm -- "$policy"
+else
+    rm -f -- "$policy"
 fi

@@ -50,7 +50,6 @@ routing:
   If no worker answers or all eligible workers begin denying before launch,
   heavy exits 255. With --allow-local, it falls back locally with
   AGENT_HEAVY_JOBS unset. Once a remote job starts, heavy never retries it locally.
-  --worker prints the local hostname or the first eligible agent@host target.
 
 staging and repo files:
   Staged copies live under ~/.cache/heavy/work on the peer (clear with:
@@ -497,19 +496,16 @@ def on_signal(signum, _frame):
 
 def main():
     parser = argparse.ArgumentParser(
-        description=__doc__, usage="heavy [--allow-local] [--out PATH]... [--] COMMAND... | heavy --worker",
+        description=__doc__, usage="heavy [--allow-local] [--out PATH]... [--] COMMAND...",
         epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", action="append", default=[], metavar="PATH",
                         help="after a remote run, copy PATH (relative to here) back if created/updated; repeatable")
     parser.add_argument("--allow-local", action="store_true",
                         help="allow local fallback on a denying host if no worker can launch the job")
-    parser.add_argument("--worker", action="store_true", help="print where heavy would run, without starting a job")
     parser.add_argument("command", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
     args = parser.parse_args()
     words = args.command[1:] if args.command[:1] == ["--"] else args.command
-    if args.worker and words:
-        parser.error("--worker cannot be used with a command")
-    if not args.worker and not words:
+    if not words:
         parser.error("a command is required")
     for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(signum, on_signal)
@@ -517,11 +513,8 @@ def main():
     if sandbox and not sandbox_is_worker():
         return failed(SANDBOX_DENIED)
     route_remote = not sandbox and os.environ.get("AGENT_HEAVY_JOBS") == "deny"
-    if args.worker and not route_remote:
-        print(socket.gethostname())
-        return 0
     command = words[0] if len(words) == 1 else shlex.join(words)
-    root = None if args.worker else git("rev-parse", "--show-toplevel")
+    root = git("rev-parse", "--show-toplevel")
     if route_remote:
         for label, host, host_keys in tailscale_peers():
             if stop_signal is not None:
@@ -533,9 +526,6 @@ def main():
                     return 128 + stop_signal
                 if not eligible:
                     continue
-                if args.worker:
-                    print(target)
-                    return 0
                 rc = run_remote(command, root, args.out, label, target, ssh_args)
                 if rc is DENIED:
                     say(f"{label} stopped accepting heavy jobs before launch; skipping")
@@ -543,7 +533,7 @@ def main():
                 return rc
         if stop_signal is not None:
             return 128 + stop_signal
-        if args.worker or not args.allow_local:
+        if not args.allow_local:
             return failed("no eligible worker answered or remained available before launch")
         say("no eligible worker available; running here with AGENT_HEAVY_JOBS lifted")
         return run_local(command, root, args.out, lift_deny=True)

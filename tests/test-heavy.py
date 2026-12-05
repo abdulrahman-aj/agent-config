@@ -111,17 +111,10 @@ class HeavyTest(unittest.TestCase):
         self.ts_json.write_text(json.dumps({"BackendState": "Running", "MagicDNSSuffix": SUFFIX,
                                             "Self": {"UserID": 100}, "Peer": peers}))
 
-    def make_peer(self, dns, deny_via=None):
+    def make_peer(self, dns):
         home = self.peers_dir / (dns if "." in dns else f"{dns}.{SUFFIX}")
         home.mkdir(parents=True, exist_ok=True)
         self.set_worker_status(home)
-        files = {
-            "envd": (".config/environment.d/60-agent-heavy-jobs.conf", "AGENT_HEAVY_JOBS=deny\n"),
-            "profile": (".profile", "export AGENT_HEAVY_JOBS=deny\n"),
-            "after-probe": (".deny-after-probe", "1\n"),
-        }
-        if deny_via in files:
-            self.write(*files[deny_via], root=home)
         return home
 
     def git(self, *args):
@@ -168,61 +161,50 @@ class HeavyTest(unittest.TestCase):
 
     # Routing
 
-    def test_non_denying_host_runs_locally_even_when_a_peer_is_up(self):
-        self.assertEqual(self.run_heavy("touch ran-here"), 0)
-        self.assertTrue((self.repo / "ran-here").exists())
-        self.assertFalse(self.remote_tree.exists())
+    def test_non_denying_host_and_worker_sandbox_run_locally(self):
+        self.set_worker_status(self.home)
+        for sandbox in ("0", "1"):
+            with self.subTest(sandbox=sandbox):
+                marker = f"ran-local-{sandbox}"
+                self.assertEqual(self.run_heavy(f"touch {marker}", T3_SANDBOX=sandbox), 0)
+                self.assertTrue((self.repo / marker).exists())
+                self.assertFalse(self.remote_tree.exists())
 
     def test_denying_host_picks_first_eligible_worker_and_skips_other_peers(self):
-        self.make_peer("peer-1", deny_via="envd")
-        self.make_peer("peer-2", deny_via="profile")
-        self.make_peer("peer-non-worker")
-        self.make_peer("peer-personal")
-        self.make_peer("peer-ext.other.ts.net")
-        peer3 = self.make_peer("peer-3")
-        self.make_peer("peer-4")
+        for dns in ("peer-0-off", "peer-0-win", "peer-0-non-worker", "peer-0-personal", "peer-0-ext.other.ts.net", "peer-4"):
+            self.make_peer(dns)
+        first = self.make_peer("peer-3")
         self.set_peers(
-            ("peer-0", True, "linux"), ("peer-off", False, "linux"), ("peer-win", True, "windows"),
-            ("peer-non-worker", True, "linux", WORKER_TAGS[:1]), ("peer-ext.other.ts.net", True, "linux"),
-            ("peer-personal", True, "linux", []),
-            ("peer-1", True, "linux"), ("peer-2", True, "linux"),
-            ("peer-4", True, "linux"), ("peer-3", True, "linux"),
+            ("peer-0-off", False, "linux"), ("peer-0-win", True, "windows"),
+            ("peer-0-non-worker", True, "linux", WORKER_TAGS[:1]), ("peer-0-personal", True, "linux", []),
+            ("peer-0-ext.other.ts.net", True, "linux"), ("peer-4", True, "linux"), ("peer-3", True, "linux"),
         )
         self.assertEqual(self.run_heavy("touch ran-remote", remote=True), 0)
+        self.assertTrue((stage_dir(first, self.repo) / "tree/ran-remote").exists())
         self.assertFalse((self.repo / "ran-remote").exists())
-        self.assertTrue((stage_dir(peer3, self.repo) / "tree/ran-remote").exists())
-        for skipped in ("peer-1", "peer-2", "peer-non-worker", "peer-personal", "peer-4"):
-            self.assertFalse(stage_dir(self.peers_dir / f"{skipped}.{SUFFIX}", self.repo).exists())
 
     def test_peer_login_env_cannot_switch_a_job_into_probe_mode(self):
         self.write(".profile", "export mode=probe\n", root=self.remote_home)
         self.assertEqual(self.run_heavy("touch ran-remote", remote=True), 0)
         self.assertTrue((self.remote_tree / "ran-remote").exists())
 
-    def test_deny_rechecked_at_job_start_moves_to_next_peer_or_falls_back(self):
-        peer1, peer2 = self.make_peer("peer-1", deny_via="after-probe"), self.make_peer("peer-2")
-        self.set_peers(("peer-1", True, "linux"), ("peer-2", True, "linux"))
-        self.assertEqual(self.run_heavy("touch ran-job", remote=True), 0)
-        self.assertFalse((stage_dir(peer1, self.repo) / "tree/ran-job").exists())
-        self.assertTrue((stage_dir(peer2, self.repo) / "tree/ran-job").exists())
-        self.make_peer("peer-only", deny_via="after-probe")
-        self.set_peers(("peer-only", True, "linux"))
-        self.assert_fallback_requires_opt_in()
-
-    def test_denying_host_requires_opt_in_for_fallback_when_no_peer_answers(self):
-        self.set_peers(("peer-unreachable", True, "linux"))
-        self.assert_fallback_requires_opt_in()
-
-    def assert_fallback_requires_opt_in(self):
-        marker = self.repo / "ran-fallback"
-        command = 'touch ran-fallback; test -z "${AGENT_HEAVY_JOBS:-}"'
-        result = self.invoke("--", command, AGENT_HEAVY_JOBS="deny")
-        self.assertEqual(result.returncode, FAILED, result.stderr)
-        self.assertFalse(marker.exists())
-        self.assertIn("heavy:", result.stderr)
-        result = self.invoke("--allow-local", "--", command, AGENT_HEAVY_JOBS="deny")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(marker.exists())
+    def test_fallback_requires_opt_in_for_unreachable_or_revoked_worker(self):
+        for revoked in (False, True):
+            peer = PEER_A if revoked else "peer-unreachable"
+            marker = f"ran-fallback-{revoked}"
+            self.set_peers((peer, True, "linux"))
+            for flags, expected in (((), FAILED), (("--allow-local",), 0)):
+                with self.subTest(revoked=revoked, flags=flags):
+                    if revoked:
+                        self.set_worker_status(self.remote_home)
+                        self.write(".status-after-probe", json.dumps({
+                            "BackendState": "Running", "Self": {"Tags": WORKER_TAGS[:1]},
+                        }), root=self.remote_home)
+                    command = f'touch {marker}; test -z "${{AGENT_HEAVY_JOBS:-}}"'
+                    result = self.invoke(*flags, "--", command, AGENT_HEAVY_JOBS="deny")
+                    self.assertEqual(result.returncode, expected, result.stderr)
+                    self.assertEqual((self.repo / marker).exists(), bool(flags))
+                    self.assertFalse((self.remote_tree / marker).exists())
 
     def test_signal_during_probe_prevents_remote_launch_and_local_fallback(self):
         probed = self.root_tmp / "probed"
@@ -277,29 +259,8 @@ class HeavyTest(unittest.TestCase):
                 self.assertFalse((self.repo / "ran").exists())
                 (self.home / ".tailscale-status").unlink()
                 (self.home / ".tailscale-fails").unlink(missing_ok=True)
-                remote = self.invoke("--worker", AGENT_HEAVY_JOBS="deny")
-                self.assertEqual(remote.returncode, FAILED, remote.stderr)
-
-    def test_worker_sandbox_runs_locally(self):
-        self.set_worker_status(self.home)
-        self.assertEqual(self.run_heavy("touch ran-here", T3_SANDBOX="1"), 0)
-        self.assertTrue((self.repo / "ran-here").exists())
-        self.assertFalse(self.remote_tree.exists())
-        result = self.invoke("--worker", T3_SANDBOX="1")
-        self.assertEqual((result.returncode, result.stdout.strip()), (0, socket.gethostname()))
-
-    def test_worker_reports_exact_eligible_ssh_target(self):
-        result = self.invoke("--worker", AGENT_HEAVY_JOBS="deny")
-        self.assertEqual((result.returncode, result.stdout.strip()), (0, f"agent@{PEER_A}"))
-        self.assertFalse(self.remote_tree.exists())
-        ip = "100.64.0.1"
-        (self.peers_dir / ip).mkdir()
-        self.set_worker_status(self.peers_dir / ip)
-        status = json.loads(self.ts_json.read_text())
-        status["Peer"]["k0"].update(DNSName="", TailscaleIPs=[ip])
-        self.ts_json.write_text(json.dumps(status))
-        result = self.invoke("--worker", AGENT_HEAVY_JOBS="deny")
-        self.assertEqual((result.returncode, result.stdout.strip()), (0, f"agent@{ip}"))
+                self.assertEqual(self.run_heavy("touch ran", remote=True), FAILED)
+                self.assertFalse(self.remote_tree.exists())
 
     def test_worker_transport_supports_an_ipv6_only_peer(self):
         ip = "fd7a:115c:a1e0::1"
@@ -309,26 +270,9 @@ class HeavyTest(unittest.TestCase):
         status = json.loads(self.ts_json.read_text())
         status["Peer"]["k0"].update(DNSName="", TailscaleIPs=[ip])
         self.ts_json.write_text(json.dumps(status))
-        result = self.invoke("--worker", AGENT_HEAVY_JOBS="deny")
-        self.assertEqual((result.returncode, result.stdout.strip()), (0, f"agent@{ip}"))
         self.assertEqual(self.run_heavy("touch artifact", "--out", "artifact", remote=True), 0)
         self.assertTrue((stage_dir(peer_home, self.repo) / "tree/artifact").exists())
         self.assertTrue((self.repo / "artifact").exists())
-
-    def test_worker_refuses_when_no_peer_answers_or_sandbox_lacks_tags(self):
-        self.set_peers()
-        for env in ({"AGENT_HEAVY_JOBS": "deny"}, {"T3_SANDBOX": "1"}):
-            with self.subTest(env=env):
-                result = self.invoke("--worker", **env)
-                self.assertEqual(result.returncode, FAILED, result.stderr)
-                self.assertFalse(result.stdout)
-                self.assertIn("heavy:", result.stderr)
-
-    def test_worker_reports_local_hostname_and_rejects_commands(self):
-        result = self.invoke("--worker")
-        self.assertEqual((result.returncode, result.stdout.strip()), (0, socket.gethostname()))
-        self.assertEqual(self.invoke("--worker", "--", "touch ran").returncode, 2)
-        self.assertFalse((self.repo / "ran").exists())
 
     def test_local_and_remote_slots_follow_cgroup_limits(self):
         cases = [

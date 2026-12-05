@@ -25,20 +25,7 @@
 #           until EOF after `exit`; 9 holds the RAM slot lock until after cleanup.
 #           Child processes close 8>&- 9>&- so daemons never inherit locks.
 
-is_denied() {
-  [ "${AGENT_HEAVY_JOBS:-}" = deny ] && return 0
-  if [ "${T3_SANDBOX:-}" = 1 ] && ! heavy_system worker; then
-    return 0
-  fi
-  XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" \
-    systemctl --user show-environment 2>/dev/null | grep -qx 'AGENT_HEAVY_JOBS=deny' && return 0
-  local p
-  for p in /usr/lib/systemd/user-environment-generators/30-systemd-environment-d-generator \
-           /lib/systemd/user-environment-generators/30-systemd-environment-d-generator; do
-    if [ -x "$p" ]; then "$p" 2>/dev/null | grep -qx 'AGENT_HEAVY_JOBS=deny'; return $?; fi
-  done
-  grep -qxs 'AGENT_HEAVY_JOBS=deny' "${XDG_CONFIG_HOME:-$HOME/.config}"/environment.d/*.conf
-}
+is_denied() { ! heavy_system worker; }
 
 # Run mark in a subshell so a broken stderr pipe after client SIGKILL cannot
 # kill the main shell before .heavy-cleanup finishes.
