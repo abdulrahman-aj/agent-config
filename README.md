@@ -56,4 +56,4 @@ a change applies when T3 next starts the Claude process. Evidence:
 Restart the harness or refresh the skill catalog to see edited instructions or
 newly deployed skills. Changes to `environment.d` apply after the next login.
 
-Run `make help` for targets. Run `nix-shell --run "make test"` to verify changes.
+Run `make help` for targets. Run `nix develop -c make test` to verify changes.
