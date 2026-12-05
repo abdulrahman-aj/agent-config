@@ -236,6 +236,7 @@ class HeavyTest(unittest.TestCase):
             for flags in ((), ("--allow-local",)):
                 with self.subTest(probe_status=status, flags=flags):
                     probed.unlink(missing_ok=True)
+                    retried.unlink(missing_ok=True)
                     rc = self.run_heavy("touch ran", *flags, remote=True, HEAVY_SSH=ssh, PROBE_STATUS=str(status))
                     self.assertEqual(rc, 128 + signal.SIGTERM)
                     self.assertTrue(probed.exists())
