@@ -14,6 +14,16 @@ The links point into the checkout you run `make` from (`~/agent-config`), so
 edits there are live for every agent. Edit in a git worktree when a change
 shouldn't go live yet.
 
+By default, `make install` sets `AGENT_HEAVY_JOBS=deny` for portable hosts.
+Use `HEAVY_JOBS=deny make install` to set the policy explicitly or
+`HEAVY_JOBS=allow make install` to remove the managed
+`61-agent-heavy-jobs.conf`. Any policy from `hosts/<hostname>/` also applies.
+
+On a denying host, `heavy` routes jobs to eligible Tailscale worker sandboxes
+and exits 255 if no worker can start the job. With explicit authorization,
+`heavy --allow-local -- <command>` can run the job locally in that case.
+Use `heavy --worker` to see the local hostname or the SSH target.
+
 ## One source
 
 Edit `global/AGENTS.md` for personal instructions, `global/skills/<name>/SKILL.md` for skills,
@@ -46,4 +56,4 @@ a change applies when T3 next starts the Claude process. Evidence:
 Restart the harness or refresh the skill catalog to see edited instructions or
 newly deployed skills. Changes to `environment.d` apply after the next login.
 
-Run `make help` for targets.
+Run `make help` for targets. Run `nix-shell --run "make test"` to verify changes.

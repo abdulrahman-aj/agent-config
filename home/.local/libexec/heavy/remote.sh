@@ -27,6 +27,9 @@
 
 is_denied() {
   [ "${AGENT_HEAVY_JOBS:-}" = deny ] && return 0
+  if [ "${T3_SANDBOX:-}" = 1 ] && ! heavy_system worker; then
+    return 0
+  fi
   XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" \
     systemctl --user show-environment 2>/dev/null | grep -qx 'AGENT_HEAVY_JOBS=deny' && return 0
   local p
@@ -106,9 +109,7 @@ if [ -n "${stage_gitdir:-}" ]; then
   fi
 fi
 
-# One slot per 10 GiB of host RAM (min 1): an 8 GiB VM or heavy build needs ~10 GiB with headroom.
-slots=$(awk '/^MemTotal:/ {s = int($2 / 10485760); print (s < 1 ? 1 : s)}' /proc/meminfo 2>/dev/null)
-slots=${slots:-1}
+slots=$(heavy_system slots) || slots=1
 lock_dir=${lock_dir:-/tmp/heavy-$(id -u)}
 # shellcheck disable=SC2174  # 0700 on the lock dir only; parents keep the umask
 mkdir -m 700 -p -- "$lock_dir" || fail lock-failed "$lock_dir"

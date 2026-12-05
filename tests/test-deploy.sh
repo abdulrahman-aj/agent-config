@@ -4,7 +4,7 @@ set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
-export XDG_CACHE_HOME="$scratch/cache"
+export XDG_CACHE_HOME="$scratch/cache" HEAVY_JOBS=allow
 checkout="$scratch/checkout with spaces"
 target="$scratch/home with spaces"
 roots=(.agents .claude .config/opencode .gemini/config)
@@ -179,5 +179,47 @@ mkdir "$fresh"
 make -s -C "$checkout" install TARGET="$fresh" HOST=zenbook-dux >/dev/null
 [[ "$(realpath "$fresh/.gemini/config/skills/example")" == "$checkout/global/skills/example" ]] \
     || fail "skill not linked into a fresh home"
+
+# Explicit policies keep deployment independent of the test machine's chassis.
+policy="$target/.config/environment.d/61-agent-heavy-jobs.conf"
+deploy check HEAVY_JOBS=deny
+[[ ! -e "$policy" ]] || fail "check installed the heavy policy"
+deploy install HEAVY_JOBS=deny
+# Read the setting as a login environment assignment.
+(
+    unset AGENT_HEAVY_JOBS
+    source "$policy"
+    [[ "${AGENT_HEAVY_JOBS:-}" == deny ]] || fail "installed policy did not deny"
+)
+deploy check HEAVY_JOBS=allow
+[[ -f "$policy" ]] || fail "check removed the heavy policy"
+deploy install HEAVY_JOBS=allow
+[[ ! -e "$policy" ]] || fail "allow left the managed policy in place"
+deploy install HEAVY_JOBS=deny
+deploy uninstall
+[[ ! -e "$policy" ]] || fail "uninstall left the managed policy in place"
+
+mkdir -p "${policy%/*}"
+printf 'AGENT_HEAVY_JOBS=allow\n' > "$policy"
+for mode in check install; do
+    for setting in allow deny; do
+        if deploy "$mode" HEAVY_JOBS="$setting" 2>"$scratch/policy-conflict.log"; then
+            fail "$mode accepted an unmanaged heavy policy with $setting"
+        fi
+    done
+done
+deploy uninstall
+(
+    unset AGENT_HEAVY_JOBS
+    source "$policy"
+    [[ "${AGENT_HEAVY_JOBS:-}" == allow ]] || fail "unmanaged policy changed"
+)
+
+policy_script="$checkout/scripts/heavy-policy.sh"
+xdg="$scratch/xdg config"
+HOME="$fresh" XDG_CONFIG_HOME="$xdg" HEAVY_JOBS=deny bash "$policy_script" install "$fresh"
+[[ -f "$xdg/environment.d/${policy##*/}" ]] || fail "install ignored XDG_CONFIG_HOME"
+HOME="$fresh" XDG_CONFIG_HOME="$xdg" bash "$policy_script" uninstall "$fresh"
+[[ ! -e "$xdg/environment.d/${policy##*/}" ]] || fail "uninstall ignored XDG_CONFIG_HOME"
 
 echo "Agent Stow deployment test passed"
