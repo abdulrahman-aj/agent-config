@@ -75,7 +75,7 @@ class HeavyTest(unittest.TestCase):
         self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init")
         self.env = {k: v for k, v in os.environ.items()
                     if not k.startswith(("HEAVY_", "AGENT_HEAVY")) and k != "T3_SANDBOX"}
-        self.env.update(HOME=str(self.home), PATH=f"{self.bin_dir}:{self.env.get('PATH', '')}",
+        self.env.update(LOGNAME="fixture-user", HOME=str(self.home), PATH=f"{self.bin_dir}:{self.env.get('PATH', '')}",
                         HEAVY_PROC_ROOT=str(self.proc), HEAVY_CGROUP_ROOT=str(self.groups),
                         HEAVY_LOCK_DIR=str(self.root_tmp / "locks"),
                         HEAVY_SSH=FAKE_SSH, HEAVY_FAKE_PEERS=str(self.peers_dir))
