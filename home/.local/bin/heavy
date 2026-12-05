@@ -528,7 +528,10 @@ def main():
                 return 128 + stop_signal
             target = f"agent@{host}"
             with ssh_args_for(host, host_keys) as ssh_args:
-                if not probe_peer(target, ssh_args):
+                eligible = probe_peer(target, ssh_args)
+                if stop_signal is not None:
+                    return 128 + stop_signal
+                if not eligible:
                     continue
                 if args.worker:
                     print(target)
@@ -538,7 +541,9 @@ def main():
                     say(f"{label} stopped accepting heavy jobs before launch; skipping")
                     continue
                 return rc
-        if args.worker or not args.allow_local or stop_signal is not None:
+        if stop_signal is not None:
+            return 128 + stop_signal
+        if args.worker or not args.allow_local:
             return failed("no eligible worker answered or remained available before launch")
         say("no eligible worker available; running here with AGENT_HEAVY_JOBS lifted")
         return run_local(command, root, args.out, lift_deny=True)

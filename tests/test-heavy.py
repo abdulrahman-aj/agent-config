@@ -224,6 +224,24 @@ class HeavyTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(marker.exists())
 
+    def test_signal_during_probe_prevents_remote_launch_and_local_fallback(self):
+        probed = self.root_tmp / "probed"
+        retried = self.root_tmp / "retried"
+        ssh = self.make_slow_ssh(
+            "signal-ssh",
+            f'if [[ -e "{probed}" ]]; then touch "{retried}"; exit 0; fi\n'
+            f'touch "{probed}"\nkill -TERM "$PPID"\nexit "$PROBE_STATUS"',
+        )
+        for status in (0, 10):
+            for flags in ((), ("--allow-local",)):
+                with self.subTest(probe_status=status, flags=flags):
+                    probed.unlink(missing_ok=True)
+                    rc = self.run_heavy("touch ran", *flags, remote=True, HEAVY_SSH=ssh, PROBE_STATUS=str(status))
+                    self.assertEqual(rc, 128 + signal.SIGTERM)
+                    self.assertTrue(probed.exists())
+                    self.assertFalse(retried.exists())
+                    self.assertFalse((self.repo / "ran").exists())
+
     def test_allow_local_does_not_rerun_a_started_remote_job(self):
         self.assertEqual(self.run_heavy("touch ran; exit 255", "--allow-local", remote=True), FAILED)
         self.assertTrue((self.remote_tree / "ran").exists())
