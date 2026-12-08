@@ -11,6 +11,6 @@ Local changes to `SKILL.md`:
 
 - Removed *"Repeat this each time the operator corrects you"* from the description so explicit-only invocation stays consistent with `disable-model-invocation: true`.
 - Added starting directly from a mistake class named by the user instead of always mining history first.
-- Replaced upstream's *"fix the most frequent classes now, one commit each"* with a scope-confirmation gate before editing or committing (unless the user already asked to fix a named class directly), matching `Ask early` and commit-on-request rules.
+- Scoped upstream's *"fix the most frequent classes now, one commit each"* to a new branch or clean git worktree (never `main`, never pushing or merging unasked, and supporting an audit-only opt-out) to match `PRs only` and `Merges` in `global/AGENTS.md`.
 - Removed the hand-synced rule-to-enforcer table in `AGENTS.md` and its repeat-detection loop; instead, delete superseded prose once a structural check is in place (pairing with `/no-prose`).
 - Dropped mandatory expiry dates on inline exceptions; kept requiring an inline reason and human approval.

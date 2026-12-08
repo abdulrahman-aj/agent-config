@@ -23,12 +23,14 @@ Rank enforcement from strongest to weakest:
 3. **Test the behavior.** Fix or delete any test that still passes when the behavior it checks breaks, or that fails when only the internals change.
 4. **Write docs or agent rules last, only for judgment calls.** Nothing fails when an agent skips prose.
 
-## 3. Confirm scope before editing
+## 3. Fix, prove and prune
 
-Present each class with its evidence, the enforcement level you picked and why a higher level does not work. Wait for the user to approve which classes to implement (using the picker when top-level) unless they asked you to fix a named class directly.
+Unless the user asked for an audit only, invoking `/correct` authorizes fixing and committing the most frequent classes directly on a new branch or git worktree, one commit each. Never commit directly to `main`, never push or merge unasked and use a clean worktree if the current tree has unrelated uncommitted edits.
 
-## 4. Fix, prove and prune
-
-Implement each approved class cleanly. Prove every new check fails on a real past mistake before relying on it. Run the same command locally and in CI. If a rule needs a line-level exception, put the reason on the offending line and get human approval.
+Prove every new check fails on a real past mistake before relying on it. Run the same command locally and in CI. If a rule needs a line-level exception, put the reason on the offending line and get human approval.
 
 Once a mistake class is structurally enforced, delete any prose rule in `AGENTS.md` or project skills that previously guarded against it. Never leave duplicate prose beside a working check.
+
+## 4. Report
+
+List each class with its evidence, the enforcement level picked, why a higher level did not work and the commit that fixed it (or the proposed fix if run audit-only).
