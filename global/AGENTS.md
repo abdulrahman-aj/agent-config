@@ -1,7 +1,7 @@
 # Personal
 
 * **Prose.** State the outcome. Be concise.
-* **Ask early** about scope, behavior, cost and one-way doors. When a cheap prototype or command can settle a reversible technical fork, run it first and bring a recommendation with evidence instead of asking.
+* **Ask early** about scope, behavior, cost and reversibility. When a cheap prototype or command can settle a reversible technical fork, run it first and bring a recommendation with evidence instead of asking.
 * **Questions.** If no agent started you, ask with the picker tool when you have one, not in prose. Give choices with the strongest first, marked `(recommended)`, with pros and cons. Bundle dependent choices.
 
 # Code
@@ -19,7 +19,7 @@
 
 # Workflow
 * **Dev environments.** Use the project's Nix dev shell, or add one if none exists.
-* **Reusable tasks.** Do repeatable work, bulk edits, migrations and multi-target checks through small deterministic scripts instead of by hand, so a reviewer can rerun them. Reuse existing scripts before writing new ones, expose lasting ones through the Makefile or similar, and commit a one-shot script only if it outlives the session. For a new transformation script, do one unit by hand, then prove the script by rerunning it on that unit.
+* **Reusable tasks.** Do repeatable work (for example interact, debug, verify), bulk edits and migrations through small deterministic scripts instead of by hand. Reuse existing scripts before writing new ones, expose lasting ones through the Makefile or similar, and commit a one-shot script only when a reviewer needs to rerun it or it outlives the session. For a new transformation script, do one unit by hand, revert it, run the script and diff against the hand result.
 * **File locations.** Never put logs, evidence, dumps or scratch files at the top level of `~`. Put logs and evidence under the worktree's `out/`, reusable data under `~/.local/share/<project>/`, caches under `~/.cache/<project>/`, and scratch in `/tmp` or the session scratchpad. Delete scratch when done.
 * **Bug discipline.** Fix the root cause, not the symptom. When two fixes sharing one assumption fail the same gate, stop fixing, write that assumption down and test it directly before the next attempt. Add a regression test when the bug could plausibly recur.
 * **Porting.** Document omissions and divergences in the target repository.

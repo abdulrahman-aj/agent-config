@@ -8,15 +8,17 @@ description: Run a proof-only adversarial review where cross-family agents try t
 
 Adversaries try to break a change or a design. A finding survives only when a run proves it. Report the verified findings; do not apply fixes.
 
+When invoked, this workflow's fixed adversary brief and report format override `request-review` and `review` for this run.
+
 ## 1. Frame
 
 The scope is what the user names. Otherwise it is the branch diff from its merge base with the base branch through the working tree. Restate the intent in plain words from the user's message, the commits and the PR description, and ask the user if the intent is unclear.
 
 ## 2. Fan out
 
-Spawn two cross-family adversaries in isolated worktrees via T3 `delegate_task` (`isolation: "worktree"`, using `global/AGENTS.md`'s Model selection, typically Opus 5.5 and Sol 6.2 at `high` effort; include a family other than the author's, and do not use Neon unless the user asked).
+In T3, spawn two workhorse adversaries from different families in isolated worktrees via `delegate_task` (`isolation: "worktree"`, picking models and effort from `global/AGENTS.md`'s Model selection, including a family other than the author's, and skipping scarce models unless the user asked). Outside T3, use the harness's native subagents in separate read-only probes or isolated scratch worktrees; if cross-family delegation is unavailable, say so and run a single-family adversarial pass.
 
-Because `isolation: "worktree"` checks out committed `HEAD`, uncommitted edits stay out of the worktrees. If uncommitted changes are in scope, commit them to a WIP commit first or include the patch in the brief and tell each adversary to apply it in its worktree.
+Because T3's `isolation: "worktree"` checks out committed `HEAD`, uncommitted edits stay out of the worktrees. If uncommitted changes are in scope, include the patch in the brief and tell each adversary to apply it in its worktree (commit first only if the user approves).
 
 Give each adversary the scope, the restated intent and this brief:
 

@@ -10,6 +10,7 @@ Lauren Tan's `correct` skill from `pstack`, MIT licensed:
 Local changes to `SKILL.md`:
 
 - Removed *"Repeat this each time the operator corrects you"* from the description so explicit-only invocation stays consistent with `disable-model-invocation: true`.
-- Added a scope-confirmation gate before editing or committing so `/correct` matches the `Ask early` and commit-on-request rules in `global/AGENTS.md` (unless the user already asked to fix a named class directly).
-- Replaced the hand-synced rule-to-enforcer table in `AGENTS.md` with deleting superseded prose once a structural check is in place (pairing with `/no-prose`).
+- Added starting directly from a mistake class named by the user instead of always mining history first.
+- Replaced upstream's *"fix the most frequent classes now, one commit each"* with a scope-confirmation gate before editing or committing (unless the user already asked to fix a named class directly), matching `Ask early` and commit-on-request rules.
+- Removed the hand-synced rule-to-enforcer table in `AGENTS.md` and its repeat-detection loop; instead, delete superseded prose once a structural check is in place (pairing with `/no-prose`).
 - Dropped mandatory expiry dates on inline exceptions; kept requiring an inline reason and human approval.

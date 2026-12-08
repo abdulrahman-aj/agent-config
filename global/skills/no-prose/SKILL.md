@@ -35,7 +35,7 @@ Confirm scope and cost with the user before running multi-replicate ablations un
    - Condition A has the full current instructions and skills.
    - Condition B has domain-only instructions.
    - Condition C has minimal root instructions only, with zero skills and zero extra docs.
-4. Keep every candidate blind: omit words such as `eval`, `test`, `judge`, `experiment`, `rubric`, `score`, `compare`, `benchmark`, `candidate` and `arena` from prompts, directories and branch names, and never ask candidates to self-report which rules they followed.
+4. Keep every candidate blind: omit words such as `eval`, `test`, `judge`, `experiment`, `rubric`, `score`, `compare`, `benchmark`, `candidate` and `arena` from experiment-added framing (directory names, branch names, file names, labels and prompt wording you author for the run), without altering genuine project commands or task content. Never ask candidates to self-report which rules they followed.
 5. Audit every run's raw transcript for actual file opens and leaks. Distinguish files the agent actually opened from files merely sitting in the system prompt, and flag any cross-condition read of git history, sibling branches or other runs.
 6. Grade blinded diffs and built artifacts only. Strip branch names, commit SHAs and agent notes before grading. Score with automated probe tests plus a separate judge model from another family, swapping A/B order across two passes for pairwise comparisons.
 
@@ -43,5 +43,5 @@ Confirm scope and cost with the user before running multi-replicate ablations un
 
 1. Report the scorecard across Conditions A, B and C with medians, replicate spreads, probe pass rates and byte sizes before and after.
 2. List every doc and skill that was never opened, every leak or blinding defect found in transcripts or artifacts and every case where extra text helped or hurt.
-3. Delete every doc, rule or skill that fails the preregistered prune rule. Never rationalize keeping prose that missed the bar.
+3. Delete only at the granularity the arms isolated: drop any bundle that fails the preregistered prune rule and any doc or skill that transcripts show was never opened. Never delete an individual rule inside a mixed bundle solely from a bundle-level tie or loss; run a leave-one-out arm first to isolate its effect. Never rationalize keeping prose that missed its bar.
 4. Convert every recurring failure mode seen across replicates into a test, type or lint instead of adding new prose.
