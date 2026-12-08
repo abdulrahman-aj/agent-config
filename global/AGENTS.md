@@ -1,7 +1,7 @@
 # Personal
 
 * **Prose.** State the outcome. Be concise.
-* **Ask early** about scope, behavior, cost and reversibility.
+* **Ask early** about scope, behavior, cost and reversibility. When a cheap prototype or command can settle a reversible technical fork, run it first and bring a recommendation with evidence instead of asking.
 * **Questions.** If no agent started you, ask with the picker tool when you have one, not in prose. Give choices with the strongest first, marked `(recommended)`, with pros and cons. Bundle dependent choices.
 
 # Code
@@ -19,9 +19,9 @@
 
 # Workflow
 * **Dev environments.** Use the project's Nix dev shell, or add one if none exists.
-* **Reusable tasks.** Do repeatable work through deterministic scripts (for example interact, debug, verify) and expose new ones through the Makefile or similar. Reuse existing scripts before writing new ones.
+* **Reusable tasks.** Do repeatable work (for example interact, debug, verify), bulk edits and migrations through small deterministic scripts instead of by hand. Reuse existing scripts before writing new ones, expose lasting ones through the Makefile or similar, and commit a one-shot script only when a reviewer needs to rerun it or it outlives the session. For a new transformation script, do one unit by hand, revert it, run the script and diff against the hand result.
 * **File locations.** Never put logs, evidence, dumps or scratch files at the top level of `~`. Put logs and evidence under the worktree's `out/`, reusable data under `~/.local/share/<project>/`, caches under `~/.cache/<project>/`, and scratch in `/tmp` or the session scratchpad. Delete scratch when done.
-* **Bug discipline.** Fix the root cause, not the symptom. Add a regression test when the bug could plausibly recur.
+* **Bug discipline.** Fix the root cause, not the symptom. When two fixes sharing one assumption fail the same gate, stop fixing, write that assumption down and test it directly before the next attempt. Add a regression test when the bug could plausibly recur.
 * **Porting.** Document omissions and divergences in the target repository.
 * **Review.** Before the user sees work, a model from a family other than the author's reviews it (the Family column in Model selection):
   * **Claude work.** Sol reviews it.
@@ -42,7 +42,7 @@ If no agent started you and you delegate:
 * Brief fully: how to verify, what is known and the open questions. For a long job, write the literal `agent-wait` steps. When the work adds or changes a test or rule, list the project's own solutions that must still pass.
 * Workers sign commits with their own model's trailer, never yours.
 * Start implementers and gates yourself. Never brief a worker to start them.
-* Run at most four Opus children, four Sol children and one Neon child at once. Cheap models may fan out.
+* Run at most four Opus children, four Sol children and one Neon child at once. Cheap models may fan out, though a single deterministic script beats fanning out subagents for mechanical work.
 * Load `request-review` before briefing a reviewer or acting on its findings.
 * **In T3:**
   * Send follow-ups and re-checks to the child that did the work (`t3_thread_send`), not a new `delegate_task`, so it keeps its context. This overrides T3's own rule.
