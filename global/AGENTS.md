@@ -31,7 +31,12 @@
   Neon doesn't do routine reviews, so if no eligible reviewer has quota, schedule a wake for the earliest reset. Check YAGNI first.
 * **PRs only.** Land work through PRs. Never push to main or rewrite history.
 * **Merges.** Ask to merge separately, after the user sees the final diff, unless the project grants merge authority.
-* **Public repos.** Never name or quote private projects in them.
+* **Public repos.** Never name or quote private projects, machines or people in them.
+
+# Host disks and boot
+* Never modify any host's physical disks, partition tables, UEFI boot entries or installed boot configuration (`/boot`, `/efi`, host bootloader configs), directly or through disk passthrough, raw device mappings or device aliases.
+* Read-only inspection and editing installer or bootloader source files in a repo are fine.
+* Building ISO image files, attaching loop devices, formatting virtual disks and changing guest boot state are allowed only on file-backed images whose whole backing chain (qcow2 bases, loop files) is verified file-backed. Keep writable state in disposable files, and isolate guest firmware when a VM uses firmware. A verified reusable base may stay read-only in the chain.
 
 # Delegation
 
@@ -84,6 +89,8 @@ Before starting work on a scarce model, run `ai-usage --table <provider>` (claud
 
 Never mention quota, cost or time pressure to a child, because it makes the child cut checks. Plan around quota yourself: order the work, and ask for findings to be written down as they're confirmed.
 
-# Fleet
-* Run builds, VMs and long-running jobs on `msi-dux`. Load the `fleet` skill first.
-* `msi-dux` dual-boots Windows. Never touch its physical disks or boot configuration.
+# Heavy jobs
+* On a host with `AGENT_HEAVY_JOBS=deny`, run heavy repo builds, VMs and tests through `heavy -- <command>` (see `heavy --help`), wrapped in `agent-wait` for long jobs.
+* Inside a T3 sandbox (`T3_SANDBOX=1`), run heavy builds, VMs and tests through `heavy` even when `AGENT_HEAVY_JOBS` is unset. Sandboxes don't set it, so a project's own guard won't stop a direct run.
+* If `heavy` refuses or exits 255, don't run the job locally or SSH out. Report that it's blocked, and use `--allow-local` only with explicit authorization.
+* Before launching a VM, check available memory (`free -h`) on the host that will run it, and run that check inside the same `heavy` command for routed jobs.

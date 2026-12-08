@@ -9,8 +9,8 @@ reports its own error while the others still answer.
 Usage: ai-usage [--table] [PROVIDER ...]
 Providers: claude, codex, opencode-go, antigravity (default: all).
 
-Ported from the dux-ai-usage widget's collectors, keeping only what an agent
-needs. Dropped: plan names, banked resets, usage-page links, headline and
+Ported from an earlier status-bar widget's collectors, keeping only what an
+agent needs. Dropped: plan names, banked resets, usage-page links, headline and
 warn/crit alert state, and the stale-value reuse and Claude debounce that
 needed the widget's previous snapshot (each run here is one fresh read).
 Retry-After is read only in its seconds form.
