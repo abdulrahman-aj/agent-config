@@ -25,7 +25,7 @@ Rank enforcement from strongest to weakest:
 
 ## 3. Fix, prove and prune
 
-Unless the user asked for an audit only, invoking `/correct` authorizes fixing and committing the most frequent classes directly on a new branch or git worktree, one commit each. Never commit directly to `main`, never push or merge unasked and use a clean worktree if the current tree has unrelated uncommitted edits.
+Unless the user asked for an audit only, invoking `/correct` authorizes fixing and committing the most frequent classes on a new branch or git worktree, one commit each, then pushing the branch and opening a PR. Never commit directly to `main`, and use a clean worktree if the current tree has unrelated uncommitted edits.
 
 Prove every new check fails on a real past mistake before relying on it. Run the same command locally and in CI. If a rule needs a line-level exception, put the reason on the offending line and get human approval.
 
