@@ -93,3 +93,4 @@ Never mention quota, cost or time pressure to a child, because it makes the chil
 * On a host with `AGENT_HEAVY_JOBS=deny`, run heavy repo builds, VMs and tests through `heavy -- <command>` (see `heavy --help`), wrapped in `agent-wait` for long jobs.
 * Inside a T3 sandbox (`T3_SANDBOX=1`), run heavy builds, VMs and tests through `heavy` even when `AGENT_HEAVY_JOBS` is unset. Sandboxes don't set it, so a project's own guard won't stop a direct run.
 * If `heavy` refuses or exits 255, don't run the job locally or SSH out. Report that it's blocked, and use `--allow-local` only with explicit authorization.
+* Before launching a VM, check available memory (`free -h`) on the host that will run it, and run that check inside the same `heavy` command for routed jobs.

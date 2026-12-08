@@ -6,7 +6,8 @@ COMMAND runs from cwd via `bash -c`:
   several words (argv):  heavy -- touch "my file"
 Remote runs need a git worktree and stage it, uncommitted edits included, to
 ~/.cache/heavy/work/<id>/tree (linked worktrees copy common .git to .../git).
-Jobs take 1 slot per 10 GiB effective RAM (min 1); `heavy:` goes to stderr.
+Each job takes 1 slot, and a host has 1 slot per 10 GiB of effective RAM
+(at least 1). `heavy:` lines go to stderr.
 """
 
 import argparse
@@ -50,7 +51,8 @@ routing:
   and tag:t3-sandbox-worker and are checked again before launch.
   If no worker answers or all eligible workers begin denying before launch,
   heavy exits 255. With --allow-local, it falls back locally with
-  AGENT_HEAVY_JOBS unset. Once a remote job starts, heavy never retries it locally.
+  AGENT_HEAVY_JOBS unset.
+  Once a remote job starts, heavy never retries it locally.
 
 staging and repo files:
   Clear staged copies on a peer: rm -rf ~/.cache/heavy/work
