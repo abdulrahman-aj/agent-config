@@ -21,6 +21,7 @@
 * **Dev environments.** Use the project's Nix dev shell, or add one if none exists.
 * **Reusable tasks.** Do repeatable work through deterministic scripts (for example interact, debug, verify) and expose new ones through the Makefile or similar. Reuse existing scripts before writing new ones.
 * **File locations.** Never put logs, evidence, dumps or scratch files at the top level of `~`. Put logs and evidence under the worktree's `out/`, reusable data under `~/.local/share/<project>/`, caches under `~/.cache/<project>/`, and scratch in `/tmp` or the session scratchpad. Delete scratch when done.
+* **Host disks and boot.** Never modify any host's physical disks, partition tables, UEFI boot entries or installed boot configuration (`/boot`, `/efi`, host bootloader configs), directly or through disk passthrough, raw device mappings or device aliases. Read-only inspection and editing installer or bootloader source files in a repo are fine. Building ISO image files, attaching loop devices, formatting virtual disks and changing guest boot state are allowed only on isolated guest firmware and file-backed images whose whole backing chain (qcow2 bases, loop files) is verified file-backed. Confine those writes to disposable files. A verified reusable base may sit in the chain read-only.
 * **Bug discipline.** Fix the root cause, not the symptom. Add a regression test when the bug could plausibly recur.
 * **Porting.** Document omissions and divergences in the target repository.
 * **Review.** Before the user sees work, a model from a family other than the author's reviews it (the Family column in Model selection):
@@ -31,7 +32,7 @@
   Neon doesn't do routine reviews, so if no eligible reviewer has quota, schedule a wake for the earliest reset. Check YAGNI first.
 * **PRs only.** Land work through PRs. Never push to main or rewrite history.
 * **Merges.** Ask to merge separately, after the user sees the final diff, unless the project grants merge authority.
-* **Public repos.** Never name or quote private projects in them.
+* **Public repos.** Never name or quote private projects, machines or people in them.
 
 # Delegation
 
@@ -84,6 +85,8 @@ Before starting work on a scarce model, run `ai-usage --table <provider>` (claud
 
 Never mention quota, cost or time pressure to a child, because it makes the child cut checks. Plan around quota yourself: order the work, and ask for findings to be written down as they're confirmed.
 
-# Fleet
-* Run builds, VMs and long-running jobs on `msi-dux`. Load the `fleet` skill first.
-* `msi-dux` dual-boots Windows. Never touch its physical disks or boot configuration.
+# Heavy jobs
+* On a host with `AGENT_HEAVY_JOBS=deny`, run heavy repo builds, VMs and tests through `heavy -- <command>` (see `heavy --help`), wrapped in `agent-wait` for long jobs.
+* Inside a T3 sandbox (`T3_SANDBOX=1`), run heavy builds, VMs and tests through `heavy` even when `AGENT_HEAVY_JOBS` is unset.
+* If `heavy` refuses or exits 255, don't run the job locally or SSH out. Report that it's blocked, and use `--allow-local` only with explicit authorization.
+* Check `free -h` on the VM host before starting a VM.
