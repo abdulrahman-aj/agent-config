@@ -43,5 +43,5 @@ Confirm scope and cost with the user before running multi-replicate ablations un
 
 1. Report the scorecard across Conditions A, B and C with medians, replicate spreads, probe pass rates and byte sizes before and after.
 2. List every doc and skill that was never opened, every leak or blinding defect found in transcripts or artifacts and every case where extra text helped or hurt.
-3. Delete only at the granularity the arms isolated: drop any bundle that fails the preregistered prune rule and any doc or skill that transcripts show was never opened. Never delete an individual rule inside a mixed bundle solely from a bundle-level tie or loss; run a leave-one-out arm first to isolate its effect. Never rationalize keeping prose that missed its bar.
+3. Delete only at the granularity the arms isolated: drop any bundle, doc, rule or skill that fails the preregistered prune rule on tasks that actually test its scope (never drop an always-on file or an unrelated task-specific skill just because a transcript has no file-open event for it). Run a leave-one-out arm before deleting an individual rule inside a mixed bundle that tied or lost. Never rationalize keeping prose that missed its bar.
 4. Convert every recurring failure mode seen across replicates into a test, type or lint instead of adding new prose.

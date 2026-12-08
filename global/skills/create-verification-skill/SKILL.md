@@ -22,10 +22,10 @@ If the checkout does not build or start as-is, fix that first (or report it prec
 
 ## 2. Generate the skill
 
-Pick the project-local skills directory that matches the repository and harnesses in use:
+Pick one canonical project-local skills directory for the repository and keep every harness in use pointing at it:
 
-- If the repo already has `.claude/skills/`, `.agents/skills/` or `.cursor/skills/`, place `verify-<app>/` there (and add a relative symlink in the other directory if the repo uses both Claude Code and another harness).
-- If none exists yet, place the real files in `.agents/skills/verify-<app>/` and symlink `.claude/skills/verify-<app>` to `../../.agents/skills/verify-<app>` so Claude Code, Codex, OpenCode and Antigravity all discover one source of truth (or use `.claude/skills/verify-<app>/` alone in a Claude-only repo).
+- Reuse an existing `.agents/skills/`, `.claude/skills/` or `.cursor/skills/` directory when one is present. If none exists yet, default to `.agents/skills/verify-<app>/` (or `.claude/skills/verify-<app>/` in a Claude-only repo).
+- Add a relative symlink from every other project-local skills directory whose harness is used in the repo (`.agents/skills/` for Codex, OpenCode and Antigravity; `.claude/skills/` for Claude Code; `.cursor/skills/` for Cursor) so every active harness discovers one source of truth.
 
 Write `<skills-dir>/verify-<app>/SKILL.md` with YAML frontmatter (`name: verify-<app>` and a `description` naming the app, surface and when to use it; without frontmatter the skill never registers) and these sections, grounded in real findings with no placeholders:
 
