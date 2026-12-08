@@ -10,7 +10,6 @@
 * **Locality of behavior.** Keep related code together.
 * **Comments.** Explain why, not what: rationale, invariants, performance and constraints.
 * **Embedded scripts.** Don't put more than a few lines of one language in another's strings, such as Python in a `.sh` file or shell in a `.py` file. Give it its own file, and pass values as arguments or variables instead of templating them into the source.
-* **Chesterton's fence.** Understand why something exists before you remove it.
 
 # Testing
 * **Always verify.** Claim success only with evidence. Running the real thing counts; evidence isn't always a new test. Report what you ran and what it showed.
@@ -18,7 +17,7 @@
 * **Behavior over implementation.** Test observable behavior. Never assert file contents, exact strings or mocked command sequences.
 
 # Workflow
-* **Dev environments.** Use the project's Nix dev shell, or add one if none exists.
+* **Dev environments.** Use the project's Nix dev shell when one exists; add one only when setting up a project or when missing tools require it.
 * **Reusable tasks.** Do repeatable work (for example interact, debug, verify), bulk edits and migrations through small deterministic scripts instead of by hand. Reuse existing scripts before writing new ones, expose lasting ones through the Makefile or similar, and commit a one-shot script only when a reviewer needs to rerun it or it outlives the session. For a new transformation script, do one unit by hand, revert it, run the script and diff against the hand result.
 * **File locations.** Never put logs, evidence, dumps or scratch files at the top level of `~`. Put logs and evidence under the worktree's `out/`, reusable data under `~/.local/share/<project>/`, caches under `~/.cache/<project>/`, and scratch in `/tmp` or the session scratchpad. Delete scratch when done.
 * **Bug discipline.** Fix the root cause, not the symptom. When two fixes sharing one assumption fail the same gate, stop fixing, write that assumption down and test it directly before the next attempt. Add a regression test when the bug could plausibly recur.
@@ -48,7 +47,7 @@ If no agent started you and you delegate:
   * Send follow-ups and re-checks to the child that did the work (`t3_thread_send`), not a new `delegate_task`, so it keeps its context. This overrides T3's own rule.
   * Never start a new child for work that a stalled or quota-failed child still holds; resume that child instead.
   * After a quota failure, T3 usually resumes the child itself once the reset passes, with a run that says "Continue where you left off". Resume it yourself (`t3_thread_send`) only if, a few minutes after the reset, `task_status` and `t3_thread_list` show no run started since the failure. Otherwise your message is a second "continue". If the failure reported no reset time, T3 won't resume the child, so resume it yourself once the quota is back.
-  * Use `mode: "auto"`. It steers a running turn, so a correction can reach a long gate before its turn ends; otherwise it starts or queues the message. Use `mode: "queue"` for a separate next task.
+  * Use `mode: "auto"` by default (so corrections steer a running turn), and `mode: "queue"` for a separate next task.
   * Clear stale queued sends with `t3_queue`, not `task_cancel`, which stops the child's current work and its delegates even when the task ID you pass already finished.
 * While work remains, run independent work beside a blocked stream. End a turn only with a tracked child running, a wake scheduled for a quota reset, a picker question open or the task done.
 
