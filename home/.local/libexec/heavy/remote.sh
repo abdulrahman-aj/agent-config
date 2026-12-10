@@ -22,7 +22,7 @@
 #           and writes `go\n`. Later EOF triggers SIGTERM to the job group, and
 #           after `exit` the script blocks on EOF so fd 8 stays held for copy-back.
 #   fds:    7 drains upload.lock before `ready`; 8 holds per-staging-dir lock
-#           until EOF after `exit`; 9 holds the RAM slot lock until after cleanup.
+#           until EOF after `exit`; 9 holds the host slot lock until after cleanup.
 #           Child processes close 8>&- 9>&- so daemons never inherit locks.
 
 is_denied() {
@@ -52,7 +52,7 @@ set -m  # job control: the job gets its own process group so one kill reaches al
 root="$HOME/.cache/heavy/work"
 case "${id:-}" in ''|*[!0-9a-f]*) pfail ;; esac
 for p in "$HOME/.cache" "$HOME/.cache/heavy" "$root" "$root/$id" "$root/$id/tree" \
-         "$root/$id/lock" "$root/$id/upload.lock" "$root/$id/run" ${need_git:+"$root/$id/git"}; do
+         "$root/$id/lock" "$root/$id/upload.lock" "$root/$id/run" "$root/$id/tmp" ${need_git:+"$root/$id/git"}; do
   [ -L "$p" ] && pfail "refusing symlink in staging path: $p"
 done
 mkdir -p -- "$root/$id/tree" || pfail
@@ -96,6 +96,11 @@ trap stop TERM INT HUP
 (cat >/dev/null; kill -TERM $$) 8>&- >/dev/null 2>&1 &
 watcher=$!
 fail() { mark "$@"; kill -- "-$watcher" 2>/dev/null; exit 255; }
+clean_tmp() {
+  [ -n "${job_tmp:-}" ] && [ -e "$job_tmp" ] && [ ! -L "$job_tmp" ] || return 0
+  chmod -R u+rwX -- "$job_tmp" 2>/dev/null || true
+  rm -rf -- "$job_tmp"
+}
 
 tree_path="$HOME/$stage_tree"
 if [ -n "${stage_gitdir:-}" ]; then
@@ -106,9 +111,14 @@ if [ -n "${stage_gitdir:-}" ]; then
   fi
 fi
 
-# One slot per 10 GiB of host RAM (min 1): an 8 GiB VM or heavy build needs ~10 GiB with headroom.
-slots=$(awk '/^MemTotal:/ {s = int($2 / 10485760); print (s < 1 ? 1 : s)}' /proc/meminfo 2>/dev/null)
-slots=${slots:-1}
+# One slot per 10 GiB of host RAM and 8 CPUs (min 1): an 8 GiB VM or parallel
+# build/test suite needs ~10 GiB RAM and ~8 CPUs with headroom.
+proc_root=${HEAVY_PROC_ROOT:-/proc}
+mem_slots=$(awk '/^MemTotal:/ {print int($2 / 10485760)}' "$proc_root/meminfo" 2>/dev/null)
+cpu_slots=$(($(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1) / 8))
+slots=${mem_slots:-1}
+[ "$cpu_slots" -lt "$slots" ] && slots=$cpu_slots
+[ "$slots" -lt 1 ] && slots=1
 lock_dir=${lock_dir:-/tmp/heavy-$(id -u)}
 # shellcheck disable=SC2174  # 0700 on the lock dir only; parents keep the umask
 mkdir -m 700 -p -- "$lock_dir" || fail lock-failed "$lock_dir"
@@ -127,8 +137,17 @@ if [ -n "${stopped:-}" ]; then
 elif is_denied; then
   mark denied; kill -- "-$watcher" 2>/dev/null; exit 10
 else
+  job_tmp="$root/$id/tmp"
+  if [ -L "$job_tmp" ]; then
+    echo "heavy: refusing symlink in job temp path: $job_tmp" >&2
+    fail prep-failed
+  fi
+  clean_tmp
+  mkdir -m 700 -- "$job_tmp" || { echo "heavy: can't create $job_tmp" >&2; fail prep-failed; }
+  real_tmp=$(cd -P -- "$job_tmp" && pwd -P) || fail prep-failed
+  case "$real_tmp" in "$real_root"/*) ;; *) echo "heavy: temp path $real_tmp outside $real_root" >&2; fail prep-failed ;; esac
   mark slot "$slot/$slots"
-  (cd "$HOME/$stage_cwd" && exec bash -c -- "$command") 8>&- 9>&- </dev/null &
+  (cd "$HOME/$stage_cwd" && exec env TMPDIR="$job_tmp" TMP="$job_tmp" TEMP="$job_tmp" TEMPDIR="$job_tmp" bash -c -- "$command") 8>&- 9>&- </dev/null &
   pid=$!
   [ -n "${stopped:-}" ] && stop  # stop arrived between check and launch
   while :; do
@@ -138,11 +157,13 @@ else
   kill -TERM -- "-$pid" 2>/dev/null
   for ((i = 0; i < grace * 10; i++)); do kill -0 -- "-$pid" 2>/dev/null || break; sleep 0.1; done
   kill -KILL -- "-$pid" 2>/dev/null
+  pid=
   [ -n "${timer:-}" ] && kill -- "-$timer" 2>/dev/null
   mark job-done
   if [ -f "$tree_path/.heavy-cleanup" ]; then
-    (cd "$tree_path" && bash .heavy-cleanup) 8>&- 9>&- </dev/null || mark cleanup-failed $?
+    (cd "$tree_path" && env TMPDIR="$job_tmp" TMP="$job_tmp" TEMP="$job_tmp" TEMPDIR="$job_tmp" bash .heavy-cleanup) 8>&- 9>&- </dev/null || mark cleanup-failed $?
   fi
+  clean_tmp
 fi
 kill -- "-$watcher" 2>/dev/null
 exec 9>&-
