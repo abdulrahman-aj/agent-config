@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import signal
 import socket
 import subprocess
@@ -485,6 +484,11 @@ class HeavyTest(unittest.TestCase):
         cpus = sorted(os.sched_getaffinity(0))
         if len(cpus) < 16:
             self.skipTest("needs at least 16 CPUs to exercise CPU vs RAM slot caps")
+        worktrees = [self.repo]
+        for i in (1, 2):
+            wt = self.home / f"cap-wt-{i}"
+            self.git("worktree", "add", "-q", str(wt))
+            worktrees.append(wt)
         cases = [
             (32 * 1024 * 1024, cpus[:16], 2),
             (32 * 1024 * 1024, cpus[:8], 1),
@@ -496,45 +500,44 @@ class HeavyTest(unittest.TestCase):
             cpu_list = ",".join(str(c) for c in cpu_subset)
             for remote in (False, True):
                 with self.subTest(mem_kb=mem_kb, cpus=len(cpu_subset), remote=remote):
+                    markers = self.root_tmp / f"cap-m-{mem_kb}-{len(cpu_subset)}-{remote}"
+                    markers.mkdir()
+                    release = markers / "release"
                     env = {**self.env, "HEAVY_PROC_ROOT": str(proc),
-                           "HEAVY_LOCK_DIR": str(self.root_tmp / f"cap-locks-{mem_kb}-{len(cpu_subset)}-{remote}")}
+                           "HEAVY_LOCK_DIR": str(self.root_tmp / f"cap-locks-{mem_kb}-{len(cpu_subset)}-{remote}"),
+                           # OMP_NUM_THREADS must not skew remote nproc below the host CPU count.
+                           "OMP_NUM_THREADS": "1"}
                     if remote:
                         env["AGENT_HEAVY_JOBS"] = "deny"
-                    res = subprocess.run(["taskset", "-c", cpu_list, HEAVY, "--", "true"],
-                                         cwd=self.repo, env=env, capture_output=True, text=True, timeout=60)
-                    self.assertEqual(res.returncode, 0, res.stderr)
-                    counts = [int(m) for m in re.findall(r"slot \d+/(\d+)", res.stderr)]
-                    self.assertEqual(counts, [expected], res.stderr)
-        # Prove a 3rd job queues when 32 GiB + 16 CPUs yields 2 slots.
-        proc = self.root_tmp / "proc-queue"
-        self.write("meminfo", f"MemTotal: {32 * 1024 * 1024} kB\n", root=proc)
-        cpu_list = ",".join(str(c) for c in cpus[:16])
-        locks = str(self.root_tmp / "queue-cap-locks")
-        env = {**self.env, "HEAVY_PROC_ROOT": str(proc), "HEAVY_LOCK_DIR": locks}
-        hold = "touch cap-started-$N; while [ ! -e cap-release ]; do sleep 0.05; done"
-        holders = []
-        for n in range(2):
-            p = subprocess.Popen(["taskset", "-c", cpu_list, HEAVY, "--", hold.replace("$N", str(n))],
-                                 cwd=self.repo, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            self.procs.append(p)
-            holders.append(p)
-        for n in range(2):
-            self.wait_for(self.repo / f"cap-started-{n}")
-        third = subprocess.Popen(["taskset", "-c", cpu_list, HEAVY, "--", "touch cap-started-2"],
-                                 cwd=self.repo, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.procs.append(third)
-        time.sleep(1.5)
-        self.assertFalse((self.repo / "cap-started-2").exists())
-        (self.repo / "cap-release").touch()
-        self.assertEqual([p.wait(timeout=30) for p in [*holders, third]], [0, 0, 0])
-        self.assertTrue((self.repo / "cap-started-2").exists())
+                    holders = []
+                    for n in range(expected):
+                        cmd = f'touch "{markers}/started-{n}"; while [ ! -e "{release}" ]; do sleep 0.05; done'
+                        p = subprocess.Popen(["taskset", "-c", cpu_list, HEAVY, "--", cmd],
+                                             cwd=worktrees[n], env=env,
+                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        self.procs.append(p)
+                        holders.append(p)
+                    for n in range(expected):
+                        self.wait_for(markers / f"started-{n}")
+                    extra = subprocess.Popen(["taskset", "-c", cpu_list, HEAVY, "--",
+                                              f'touch "{markers}/started-extra"'],
+                                             cwd=worktrees[expected], env=env,
+                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    self.procs.append(extra)
+                    time.sleep(1.5)
+                    self.assertFalse((markers / "started-extra").exists())
+                    release.touch()
+                    self.assertEqual([p.wait(timeout=30) for p in [*holders, extra]], [0] * (expected + 1))
+                    self.assertTrue((markers / "started-extra").exists())
 
     def test_private_tmpdir_is_used_and_removed_on_exit_failure_and_signal(self):
         outside = self.root_tmp / "precious-outside"
         outside.write_text("keep\n")
         outside.chmod(0o400)
+        local_locks = Path(self.env["HEAVY_LOCK_DIR"])
+        remote_locks = self.root_tmp / "remote-locks"
         for remote in (False, True):
-            prefix = stage_dir(self.remote_home, self.repo) / "tmp" if remote else self.home / ".cache/heavy/tmp"
+            lock_root = remote_locks if remote else local_locks
             for code in (0, 7):
                 with self.subTest(remote=remote, code=code):
                     record = self.root_tmp / f"tmpdir-{remote}-{code}"
@@ -544,14 +547,15 @@ class HeavyTest(unittest.TestCase):
                         'mkdir -p "$TMPDIR/ro/sub" && printf x > "$TMPDIR/ro/sub/file" && '
                         f'ln -s "{outside}" "$TMPDIR/link" && '
                         'chmod 400 "$TMPDIR/ro/sub/file" && chmod 500 "$TMPDIR/ro/sub" "$TMPDIR/ro"; '
+                        # Confirm an AF_UNIX socket under nix-shell + pytest tmp_path fits in 107 bytes.
+                        'python3 -c \'import getpass, os, pathlib, socket; '
+                        'd = pathlib.Path(os.environ["TMPDIR"]) / "nix-shell.XXXXXX" / f"pytest-of-{getpass.getuser()}" / "pytest-0" / "test_unix_socket0"; '
+                        'd.mkdir(parents=True); s = socket.socket(socket.AF_UNIX); s.bind(str(d / "s")); s.close()\' || exit 98; '
                         f'exit {code}'
                     )
                     self.assertEqual(self.run_heavy(cmd, remote=remote), code)
                     used = Path(record.read_text())
-                    if remote:
-                        self.assertEqual(used, prefix)
-                    else:
-                        self.assertEqual(used.parent, prefix)
+                    self.assertEqual(used.parent, lock_root)
                     self.assertFalse(used.exists())
                     self.assertTrue(outside.exists())
                     self.assertEqual(outside.stat().st_mode & 0o777, 0o400)
@@ -566,7 +570,7 @@ class HeavyTest(unittest.TestCase):
                 proc.send_signal(signal.SIGTERM)
                 self.assertEqual(proc.wait(timeout=30), 128 + signal.SIGTERM)
                 self.assertFalse(used.exists())
-        # Client SIGKILL on a remote run still lets the peer clean its job temp dir.
+        # Client SIGKILL on a remote run: peer cleans its own temp dir without needing a follow-up run.
         record = self.root_tmp / "tmpdir-remote-sigkill"
         ready = self.root_tmp / "tmpdir-remote-sigkill-ready"
         proc = self.start(f'printf "%s" "$TMPDIR" > "{record}"; touch "$TMPDIR/leak" "{ready}"; sleep 300',
@@ -575,21 +579,49 @@ class HeavyTest(unittest.TestCase):
         used = Path(record.read_text())
         proc.kill()
         proc.wait(timeout=10)
-        # Next run waits for peer lock (so cleanup finished) and succeeds cleanly.
-        self.assertEqual(self.run_heavy("true", remote=True), 0)
-        self.assertFalse(used.exists())
-        # Symlink at peer staging tmp is refused without touching its target.
+        deadline = time.monotonic() + 20
+        while used.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertFalse(used.exists(), "peer did not remove job TMPDIR after client SIGKILL")
+        # Client SIGKILL on a local run: surviving job keeps its TMPDIR until it exits, then next run sweeps it.
+        lrecord = self.root_tmp / "tmpdir-local-sigkill"
+        lready = self.root_tmp / "tmpdir-local-sigkill-ready"
+        lrelease = self.root_tmp / "tmpdir-local-sigkill-release"
+        lpid_file = self.root_tmp / "tmpdir-local-sigkill-pid"
+        lproc = self.start(
+            f'echo $$ > "{lpid_file}"; printf "%s" "$TMPDIR" > "{lrecord}"; '
+            f'touch "$TMPDIR/live" "{lready}"; while [ ! -e "{lrelease}" ]; do sleep 0.05; done',
+            remote=False,
+        )
+        self.wait_for(lready)
+        lused = Path(lrecord.read_text())
+        lpid = self.pid_in(lpid_file)
+        lproc.kill()
+        lproc.wait(timeout=10)
+        # While the orphaned job is still running, another local heavy run must not delete its TMPDIR.
+        self.assertEqual(self.run_heavy("true", remote=False), 0)
+        self.assertTrue((lused / "live").exists())
+        lrelease.touch()
+        deadline = time.monotonic() + 10
+        while alive(lpid) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertFalse(alive(lpid))
+        # Once the orphaned job has exited, the next local heavy run sweeps its stale TMPDIR and lock.
+        self.assertEqual(self.run_heavy("true", remote=False), 0)
+        self.assertFalse(lused.exists())
+        self.assertFalse(Path(f"{lused}.lock").exists())
+        # Symlink at peer job tmp is refused without touching its target.
         outside_dir = self.root_tmp / "outside-tmp-target"
         self.write("precious", "keep\n", root=outside_dir)
-        sdir = stage_dir(self.remote_home, self.repo)
-        (sdir / "tmp").symlink_to(outside_dir)
+        remote_locks.mkdir(parents=True, exist_ok=True)
+        (remote_locks / "r-1").symlink_to(outside_dir)
         self.assertEqual(self.run_heavy("touch ran", remote=True), FAILED)
         self.assertTrue((outside_dir / "precious").exists() and not (outside_dir / "ran").exists())
         outside.chmod(0o600)
 
     def test_gitignored_files_are_not_uploaded_and_stale_peer_copies_are_cleared(self):
-        self.write(".gitignore", ".venv/\nout/\n*.pyc\nweird*\nhas\\\\slash\nkeep-dir/*\n!keep-dir/wanted.txt\npeer-cache/\n")
-        self.write(".heavyignore", "/peer-cache/\n")
+        self.write(".gitignore", ".venv/\nout/\n*.pyc\nweird*\nhas\\\\slash\nkeep-dir/*\n!keep-dir/wanted.txt\npeer-cache/\n.env\n")
+        self.write(".heavyignore", "/peer-cache/\n+ /.env\n")
         self.write(".venv/bin/pytest", "#!/nonexistent/python\n")
         self.write("out/tracked.txt", "keep\n")
         self.write("out/ignored.txt", "skip\n")
@@ -600,6 +632,7 @@ class HeavyTest(unittest.TestCase):
         self.write("keep-dir/wanted.txt", "keep\n")
         self.write("untracked.txt", "new\n")
         self.write("peer-cache/local-copy", "skip\n")
+        self.write(".env", "SECRET=1\n")
         self.git("add", ".gitignore", ".heavyignore")
         self.git("add", "-f", "out/tracked.txt")
         self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "ignores")
@@ -607,7 +640,7 @@ class HeavyTest(unittest.TestCase):
         self.write(".venv/bin/stale", "old\n", root=self.remote_tree)
         self.write("peer-cache/kept", "peer\n", root=self.remote_tree)
         self.assertEqual(self.run_heavy("true", remote=True), 0)
-        for present in ("tracked.txt", "untracked.txt", "out/tracked.txt", "keep-dir/wanted.txt", "peer-cache/kept"):
+        for present in ("tracked.txt", "untracked.txt", "out/tracked.txt", "keep-dir/wanted.txt", "peer-cache/kept", ".env"):
             self.assertTrue((self.remote_tree / present).exists(), f"expected {present} on peer")
         for absent in (".venv", "out/ignored.txt", "stale.pyc", "weird [1]*?", "has\\slash",
                        "keep-dir/ignored.txt", "peer-cache/local-copy"):

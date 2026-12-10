@@ -49,10 +49,12 @@ routing:
 staging and repo files:
   Staged copies live under ~/.cache/heavy/work on the peer (clear with:
     rm -rf ~/.cache/heavy/work).
-  Each job runs with a private TMPDIR (under ~/.cache/heavy/work/<id>/tmp on
-  the peer, or ~/.cache/heavy/tmp locally) removed when the job finishes.
+  Each job runs with a private TMPDIR under /tmp/heavy-<uid> (short enough for
+  Unix sockets) removed when the job finishes; local runs also sweep stale dirs
+  from killed clients once their jobs exit.
   Gitignored untracked files are not uploaded; .heavyignore adds rsync excludes
-  at worktree root (and protects matching paths on the peer). Don't exclude .git.
+  at worktree root (and protects matching paths on the peer). A "+ /path" line
+  in .heavyignore uploads a gitignored path. Don't exclude .git.
   .heavy-cleanup  bash script at worktree root run after job, even on signal
 
 exit codes: job status unchanged; 128+N on signal N; 255 heavy error; 2 bad args
@@ -102,14 +104,60 @@ def host_slots():
     return max(1, min(ram_slots, cpus // 8))
 
 
-def make_job_tmp():
-    """Create a private per-job TMPDIR under ~/.cache/heavy/tmp (off /tmp tmpfs)."""
-    base = os.path.join(os.path.expanduser("~"), ".cache", "heavy", "tmp")
+def make_job_tmp(base):
+    """Create a short, lock-tracked private TMPDIR under LOCK_DIR (e.g. /tmp/heavy-1000/t-a1b2)."""
+    if os.path.islink(base):
+        raise OSError(f"refusing symlink in temp root: {base}")
+    os.makedirs(base, mode=0o700, exist_ok=True)
+    for _ in range(32):
+        tmp_dir = os.path.join(base, f"t-{secrets.token_hex(2)}")
+        lock_path = tmp_dir + ".lock"
+        try:
+            fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            continue
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            os.mkdir(tmp_dir, 0o700)
+            return tmp_dir, lock_path, fd
+        except OSError:
+            with contextlib.suppress(OSError):
+                os.unlink(lock_path)
+            os.close(fd)
+            raise
+    raise OSError(f"couldn't allocate a unique temp dir in {base}")
+
+
+def sweep_stale_tmps(base):
+    """Remove local job temp dirs left by SIGKILLed clients once their jobs exit."""
+    if not os.path.isdir(base) or os.path.islink(base):
+        return
     try:
-        os.makedirs(base, mode=0o700, exist_ok=True)
-        return tempfile.mkdtemp(prefix="job-", dir=base)
+        entries = os.listdir(base)
     except OSError:
-        return tempfile.mkdtemp(prefix="heavy-tmp-")
+        return
+    for name in entries:
+        if not name.startswith("t-") or name.endswith(".lock"):
+            continue
+        entry = os.path.join(base, name)
+        lock_path = entry + ".lock"
+        if os.path.islink(entry) or os.path.islink(lock_path) or not os.path.isdir(entry):
+            continue
+        try:
+            fd = os.open(lock_path, os.O_RDWR)
+        except OSError:
+            continue
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                continue
+            remove_tree(entry)
+            if not os.path.exists(entry):
+                with contextlib.suppress(OSError):
+                    os.unlink(lock_path)
+        finally:
+            os.close(fd)
 
 
 def remove_tree(path):
@@ -147,26 +195,12 @@ def git_ignored_filter(root):
     if not paths:
         yield []
         return
-    kept = []
-    for p in sorted(set(paths), key=lambda s: s + "/"):
-        if kept and p.startswith(kept[-1] + "/"):
-            continue
-        kept.append(p)
-    file_rules, inline_args = [], []
-    for p in kept:
-        rule = f"H /{escape_rsync_pattern(p)}"
-        if "\n" in p:
-            inline_args.append(f"--filter={rule}")
-        else:
-            file_rules.append(rule + "\n")
-    if not file_rules:
-        yield inline_args
-        return
     fd, path = tempfile.mkstemp(prefix="heavy-ignore-")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape") as f:
-            f.writelines(file_rules)
-        yield [f"--filter=merge {path}", *inline_args]
+            for p in paths:
+                f.write(f"H /{escape_rsync_pattern(p)}\n")
+        yield [f"--filter=merge {path}"]
     finally:
         with contextlib.suppress(OSError):
             os.unlink(path)
@@ -278,8 +312,9 @@ def run_local(command, root, outs, lift_deny=False):
     if slot is None:
         return 128 + stop_signal
     queued = time.monotonic() - started
+    sweep_stale_tmps(LOCK_DIR)
     try:
-        job_tmp = make_job_tmp()
+        job_tmp, tmp_lock_path, tmp_lock_fd = make_job_tmp(LOCK_DIR)
     except OSError as err:
         os.close(slot_fd)
         say(f"can't create job temp dir: {err}")
@@ -288,8 +323,10 @@ def run_local(command, root, outs, lift_deny=False):
     try:
         job_env = {k: v for k, v in os.environ.items() if not (lift_deny and k == "AGENT_HEAVY_JOBS")}
         job_env.update(TMPDIR=job_tmp, TMP=job_tmp, TEMP=job_tmp, TEMPDIR=job_tmp)
+        # Inherit tmp_lock_fd (not slot_fd) so a SIGKILLed client's surviving job keeps its
+        # TMPDIR protected until the job itself exits, then the next local run sweeps it.
         job = subprocess.Popen(["bash", "-c", "--", command], stdin=subprocess.DEVNULL,
-                               env=job_env, start_new_session=True)
+                               env=job_env, pass_fds=(tmp_lock_fd,), start_new_session=True)
         threading.Thread(target=stop_local, args=(job,), daemon=True).start()
         rc = job.wait()
         rc = 128 - rc if rc < 0 else rc
@@ -301,6 +338,10 @@ def run_local(command, root, outs, lift_deny=False):
                 say(f".heavy-cleanup exited {crc}")
     finally:
         remove_tree(job_tmp)
+        if not os.path.exists(job_tmp):
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_lock_path)
+        os.close(tmp_lock_fd)
         os.close(slot_fd)
     if outs:
         say("--out: the job ran in place here, nothing to copy back")
