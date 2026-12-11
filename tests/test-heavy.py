@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import socket
 import subprocess
@@ -21,11 +22,9 @@ SUFFIX = "example.ts.net"
 PEER_A = f"peer-a.{SUFFIX}"
 
 
-def host_slots():
-    for line in Path("/proc/meminfo").read_text().splitlines():
-        if line.startswith("MemTotal:"):
-            return max(1, int(line.split()[1]) // (10 * 1024 * 1024))
-    return 1
+WORKER_TAGS = ["tag:t3-sandbox", "tag:t3-sandbox-worker"]
+SLOTS = 3
+GIB = 1024 ** 3
 
 
 def stage_dir(peer_home, root):
@@ -42,9 +41,6 @@ def alive(pid):
         return False
 
 
-SLOTS = host_slots()
-
-
 class HeavyTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -57,17 +53,30 @@ class HeavyTest(unittest.TestCase):
         for d in (self.repo, self.remote_home, self.bin_dir):
             d.mkdir(parents=True)
         self.remote_tree = stage_dir(self.remote_home, self.repo) / "tree"
+        self.proc = self.root_tmp / "proc"
+        self.groups = self.root_tmp / "groups"
+        self.write("meminfo", "MemTotal: 33554432 kB\n", root=self.proc)
+        self.write("self/cgroup", "0::/user.slice/session.scope\n", root=self.proc)
+        self.set_memory_limits("max", "max", "max")
+        self.set_worker_status(self.remote_home)
         self.ts_json = self.root_tmp / "tailscale.json"
         fake_ts = self.bin_dir / "tailscale"
-        fake_ts.write_text(f"#!/usr/bin/env bash\ncat {self.ts_json}\n")
+        fake_ts.write_text(
+            '#!/usr/bin/env bash\n'
+            'if [[ -f "$HOME/.tailscale-status" ]]; then cat "$HOME/.tailscale-status"; '
+            f'else cat "{self.ts_json}"; fi\n'
+            'if [[ -f "$HOME/.tailscale-fails" ]]; then exit 1; fi\n'
+        )
         fake_ts.chmod(0o755)
         self.set_peers((PEER_A, True, "linux"))
         self.git("init", "-q")
         self.write("tracked.txt", "first\n")
         self.git("add", ".")
         self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init")
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("HEAVY_", "AGENT_HEAVY"))}
-        self.env.update(HOME=str(self.home), PATH=f"{self.bin_dir}:{self.env.get('PATH', '')}",
+        self.env = {k: v for k, v in os.environ.items()
+                    if not k.startswith(("HEAVY_", "AGENT_HEAVY")) and k != "T3_SANDBOX"}
+        self.env.update(LOGNAME="fixture-user", HOME=str(self.home), PATH=f"{self.bin_dir}:{self.env.get('PATH', '')}",
+                        HEAVY_PROC_ROOT=str(self.proc), HEAVY_CGROUP_ROOT=str(self.groups),
                         HEAVY_LOCK_DIR=str(self.root_tmp / "locks"),
                         HEAVY_SSH=FAKE_SSH, HEAVY_FAKE_PEERS=str(self.peers_dir))
         self.procs = []
@@ -79,27 +88,33 @@ class HeavyTest(unittest.TestCase):
                 p.wait()
         self.tmp.cleanup()
 
+    def set_memory_limits(self, root, ancestor, leaf):
+        for group, limit in (("", root), ("user.slice", ancestor), ("user.slice/session.scope", leaf)):
+            self.write(f"{group}/memory.max".lstrip("/"), f"{limit}\n", root=self.groups)
+
+    def set_worker_status(self, home):
+        self.write(".tailscale-status",
+                   json.dumps({"BackendState": "Running", "Self": {"Tags": WORKER_TAGS}}), root=home)
+
     def set_peers(self, *specs):
         peers = {}
         for i, spec in enumerate(specs):
             dns, online, os_name = spec[:3]
-            uid = spec[3] if len(spec) > 3 else 100
+            tags = spec[3] if len(spec) > 3 else WORKER_TAGS
             full = dns if "." in dns else f"{dns}.{SUFFIX}"
             peers[f"k{i}"] = {"HostName": full.split(".")[0], "DNSName": f"{full}.",
-                              "OS": os_name, "Online": online, "UserID": uid}
+                              "OS": os_name, "Online": online, "Tags": tags, "UserID": 999}
+        for peer in peers.values():
+            if peer["Tags"] == []:
+                peer.pop("Tags")
+                peer["UserID"] = 100
         self.ts_json.write_text(json.dumps({"BackendState": "Running", "MagicDNSSuffix": SUFFIX,
                                             "Self": {"UserID": 100}, "Peer": peers}))
 
-    def make_peer(self, dns, deny_via=None):
+    def make_peer(self, dns):
         home = self.peers_dir / (dns if "." in dns else f"{dns}.{SUFFIX}")
         home.mkdir(parents=True, exist_ok=True)
-        files = {
-            "envd": (".config/environment.d/60-agent-heavy-jobs.conf", "AGENT_HEAVY_JOBS=deny\n"),
-            "profile": (".profile", "export AGENT_HEAVY_JOBS=deny\n"),
-            "after-probe": (".deny-after-probe", "1\n"),
-        }
-        if deny_via in files:
-            self.write(*files[deny_via], root=home)
+        self.set_worker_status(home)
         return home
 
     def git(self, *args):
@@ -124,6 +139,10 @@ class HeavyTest(unittest.TestCase):
     def run_heavy(self, command, *flags, remote=False, cwd=None, **env):
         return self.start(command, *flags, remote=remote, cwd=cwd, **env).wait(timeout=60)
 
+    def invoke(self, *args, **env):
+        return subprocess.run([HEAVY, *args], cwd=self.repo, env={**self.env, **env},
+                              capture_output=True, text=True, timeout=30)
+
     def wait_for(self, path, seconds=20):
         deadline = time.monotonic() + seconds
         while not Path(path).exists():
@@ -142,54 +161,136 @@ class HeavyTest(unittest.TestCase):
 
     # Routing
 
-    def test_non_denying_host_runs_locally_even_when_a_peer_is_up(self):
-        self.assertEqual(self.run_heavy("touch ran-here"), 0)
-        self.assertTrue((self.repo / "ran-here").exists())
-        self.assertFalse(self.remote_tree.exists())
+    def test_non_denying_host_and_worker_sandbox_run_locally(self):
+        self.set_worker_status(self.home)
+        for sandbox in ("0", "1"):
+            with self.subTest(sandbox=sandbox):
+                marker = f"ran-local-{sandbox}"
+                self.assertEqual(self.run_heavy(f"touch {marker}", T3_SANDBOX=sandbox), 0)
+                self.assertTrue((self.repo / marker).exists())
+                self.assertFalse(self.remote_tree.exists())
 
-    def test_denying_host_picks_own_eligible_peer_and_skips_others(self):
-        self.make_peer("peer-1", deny_via="envd")
-        self.make_peer("peer-2", deny_via="profile")
-        self.make_peer("peer-other-user")
-        self.make_peer("peer-ext.other.ts.net")
-        peer3 = self.make_peer("peer-3")
-        self.make_peer("peer-4")
+    def test_denying_host_picks_first_eligible_worker_and_skips_other_peers(self):
+        for dns in ("peer-0-off", "peer-0-win", "peer-0-non-worker", "peer-0-personal", "peer-0-ext.other.ts.net", "peer-4"):
+            self.make_peer(dns)
+        first = self.make_peer("peer-3")
         self.set_peers(
-            ("peer-0", True, "linux"), ("peer-off", False, "linux"), ("peer-win", True, "windows"),
-            ("peer-other-user", True, "linux", 999), ("peer-ext.other.ts.net", True, "linux"),
-            ("peer-1", True, "linux"), ("peer-2", True, "linux"),
-            ("peer-4", True, "linux"), ("peer-3", True, "linux"),
+            ("peer-0-off", False, "linux"), ("peer-0-win", True, "windows"),
+            ("peer-0-non-worker", True, "linux", WORKER_TAGS[:1]), ("peer-0-personal", True, "linux", []),
+            ("peer-0-ext.other.ts.net", True, "linux"), ("peer-4", True, "linux"), ("peer-3", True, "linux"),
         )
         self.assertEqual(self.run_heavy("touch ran-remote", remote=True), 0)
+        self.assertTrue((stage_dir(first, self.repo) / "tree/ran-remote").exists())
         self.assertFalse((self.repo / "ran-remote").exists())
-        self.assertTrue((stage_dir(peer3, self.repo) / "tree/ran-remote").exists())
-        for skipped in ("peer-1", "peer-2", "peer-other-user", "peer-4"):
-            self.assertFalse(stage_dir(self.peers_dir / f"{skipped}.{SUFFIX}", self.repo).exists())
 
     def test_peer_login_env_cannot_switch_a_job_into_probe_mode(self):
         self.write(".profile", "export mode=probe\n", root=self.remote_home)
         self.assertEqual(self.run_heavy("touch ran-remote", remote=True), 0)
         self.assertTrue((self.remote_tree / "ran-remote").exists())
 
-    def test_deny_rechecked_at_job_start_moves_to_next_peer_or_falls_back(self):
-        peer1, peer2 = self.make_peer("peer-1", deny_via="after-probe"), self.make_peer("peer-2")
-        self.set_peers(("peer-1", True, "linux"), ("peer-2", True, "linux"))
-        self.assertEqual(self.run_heavy("touch ran-job", remote=True), 0)
-        self.assertFalse((stage_dir(peer1, self.repo) / "tree/ran-job").exists())
-        self.assertTrue((stage_dir(peer2, self.repo) / "tree/ran-job").exists())
-        self.make_peer("peer-only", deny_via="after-probe")
-        self.set_peers(("peer-only", True, "linux"))
-        self.assertEqual(self.run_heavy('test -z "${AGENT_HEAVY_JOBS:-}" && touch ran-fb', remote=True), 0)
-        self.assertTrue((self.repo / "ran-fb").exists())
+    def test_fallback_requires_opt_in_for_unreachable_or_revoked_worker(self):
+        for revoked in (False, True):
+            peer = PEER_A if revoked else "peer-unreachable"
+            marker = f"ran-fallback-{revoked}"
+            self.set_peers((peer, True, "linux"))
+            for flags, expected in (((), FAILED), (("--allow-local",), 0)):
+                with self.subTest(revoked=revoked, flags=flags):
+                    if revoked:
+                        self.set_worker_status(self.remote_home)
+                        self.write(".status-after-probe", json.dumps({
+                            "BackendState": "Running", "Self": {"Tags": WORKER_TAGS[:1]},
+                        }), root=self.remote_home)
+                    command = f'touch {marker}; test -z "${{AGENT_HEAVY_JOBS:-}}"'
+                    result = self.invoke(*flags, "--", command, AGENT_HEAVY_JOBS="deny")
+                    self.assertEqual(result.returncode, expected, result.stderr)
+                    self.assertEqual((self.repo / marker).exists(), bool(flags))
+                    self.assertFalse((self.remote_tree / marker).exists())
 
-    def test_denying_host_falls_back_locally_with_deny_lifted_when_no_peer_answers(self):
-        self.set_peers()
-        res = subprocess.run([HEAVY, "--", 'test -z "${AGENT_HEAVY_JOBS:-}" && touch ran-fallback'],
-                             cwd=self.repo, env={**self.env, "AGENT_HEAVY_JOBS": "deny"},
-                             capture_output=True, text=True, timeout=60)
-        self.assertEqual(res.returncode, 0)
-        self.assertTrue((self.repo / "ran-fallback").exists())
-        self.assertTrue(any(line.startswith("heavy:") for line in res.stderr.splitlines()))
+    def test_signal_during_probe_prevents_remote_launch_and_local_fallback(self):
+        probed = self.root_tmp / "probed"
+        retried = self.root_tmp / "retried"
+        ssh = self.make_slow_ssh(
+            "signal-ssh",
+            f'if [[ -e "{probed}" ]]; then touch "{retried}"; exit 0; fi\n'
+            f'touch "{probed}"\nkill -TERM "$PPID"\nexit "$PROBE_STATUS"',
+        )
+        for status in (0, 10):
+            for flags in ((), ("--allow-local",)):
+                with self.subTest(probe_status=status, flags=flags):
+                    probed.unlink(missing_ok=True)
+                    retried.unlink(missing_ok=True)
+                    rc = self.run_heavy("touch ran", *flags, remote=True, HEAVY_SSH=ssh, PROBE_STATUS=str(status))
+                    self.assertEqual(rc, 128 + signal.SIGTERM)
+                    self.assertTrue(probed.exists())
+                    self.assertFalse(retried.exists())
+                    self.assertFalse((self.repo / "ran").exists())
+
+    def test_allow_local_does_not_rerun_a_started_remote_job(self):
+        self.assertEqual(self.run_heavy("touch ran; exit 255", "--allow-local", remote=True), FAILED)
+        self.assertTrue((self.remote_tree / "ran").exists())
+        self.assertFalse((self.repo / "ran").exists())
+
+    def test_sandbox_checks_fail_closed_for_local_jobs_and_remote_probes(self):
+        cases = {
+            "stopped": {"BackendState": "Stopped", "Self": {"Tags": WORKER_TAGS}},
+            "null self": {"Self": None},
+            "missing tags": {"Self": {}},
+            "one tag": {"Self": {"Tags": WORKER_TAGS[:1]}},
+            "only worker tag": {"Self": {"Tags": WORKER_TAGS[1:]}},
+            "invalid tags": {"Self": {"Tags": " ".join(WORKER_TAGS)}},
+            "invalid JSON": "{",
+            "nonzero status": None,
+        }
+        ssh_marker = self.root_tmp / "attempted-ssh"
+        ssh = self.make_slow_ssh("record-ssh", f'touch "{ssh_marker}"')
+        for case, status in cases.items():
+            with self.subTest(case=case):
+                payload = {"Self": {"Tags": WORKER_TAGS}} if status is None else status
+                content = payload if isinstance(payload, str) else json.dumps({"BackendState": "Running", **payload})
+                for home in (self.home, self.remote_home):
+                    self.write(".tailscale-status", content, root=home)
+                    if status is None:
+                        self.write(".tailscale-fails", "", root=home)
+                local = self.invoke("--allow-local", "--", "touch ran", T3_SANDBOX="1",
+                                    AGENT_HEAVY_JOBS="deny", HEAVY_SSH=ssh)
+                self.assertEqual(local.returncode, FAILED, local.stderr)
+                self.assertIn("needs a worker", local.stderr)
+                self.assertFalse(ssh_marker.exists())
+                self.assertFalse((self.repo / "ran").exists())
+                (self.home / ".tailscale-status").unlink()
+                (self.home / ".tailscale-fails").unlink(missing_ok=True)
+                self.assertEqual(self.run_heavy("touch ran", remote=True), FAILED)
+                self.assertFalse(self.remote_tree.exists())
+
+    def test_worker_transport_supports_an_ipv6_only_peer(self):
+        ip = "fd7a:115c:a1e0::1"
+        peer_home = self.peers_dir / ip
+        peer_home.mkdir()
+        self.set_worker_status(peer_home)
+        status = json.loads(self.ts_json.read_text())
+        status["Peer"]["k0"].update(DNSName="", TailscaleIPs=[ip])
+        self.ts_json.write_text(json.dumps(status))
+        self.assertEqual(self.run_heavy("touch artifact", "--out", "artifact", remote=True), 0)
+        self.assertTrue((stage_dir(peer_home, self.repo) / "tree/artifact").exists())
+        self.assertTrue((self.repo / "artifact").exists())
+
+    def test_local_and_remote_slots_follow_cgroup_limits(self):
+        cases = [
+            (22 * GIB, "max", "max", 2),
+            ("max", 22 * GIB, "max", 2),
+            (31 * GIB, "max", 15 * GIB, 1),
+            ("max", "max", "max", SLOTS),
+        ]
+        for root, ancestor, leaf, expected in cases:
+            self.set_memory_limits(root, ancestor, leaf)
+            for remote in (False, True):
+                with self.subTest(root=root, ancestor=ancestor, leaf=leaf, remote=remote):
+                    locks = self.root_tmp / "observed-locks"
+                    result = self.invoke("--", "true", AGENT_HEAVY_JOBS="deny" if remote else "",
+                                         HEAVY_LOCK_DIR=str(locks))
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    slot_counts = [int(count) for count in re.findall(r"slot \d+/(\d+)", result.stderr)]
+                    self.assertEqual(slot_counts, [expected], result.stderr)
 
     # Local path
 
@@ -323,7 +424,7 @@ class HeavyTest(unittest.TestCase):
         self.assertEqual(self.run_heavy("touch ran", remote=True), FAILED)
         self.assertTrue((outside / "precious").exists() and not (outside / "ran").exists())
 
-    def test_queued_job_skips_peer_if_deny_turns_on_while_waiting_for_slot(self):
+    def test_queued_job_skips_peer_if_worker_tag_is_removed_while_waiting_for_slot(self):
         peer1, peer2 = self.make_peer("peer-1"), self.make_peer("peer-2")
         self.set_peers(("peer-1", True, "linux"), ("peer-2", True, "linux"))
         wt = self.home / "queued-wt"
@@ -342,7 +443,9 @@ class HeavyTest(unittest.TestCase):
             while not (git_file.exists() and ".cache/heavy/work/" in git_file.read_text()):
                 self.assertLess(time.monotonic(), deadline, "queued job never reached slot wait")
                 time.sleep(0.05)
-            self.write(".config/environment.d/60-agent-heavy-jobs.conf", "AGENT_HEAVY_JOBS=deny\n", root=peer1)
+            revoked = peer1 / ".revoked-status"
+            revoked.write_text(json.dumps({"BackendState": "Running", "Self": {"Tags": WORKER_TAGS[:1]}}))
+            revoked.replace(peer1 / ".tailscale-status")
         finally:
             for f in held:
                 f.close()

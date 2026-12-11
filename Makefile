@@ -16,6 +16,7 @@ install: check-prereqs
 	$(STOW) $(STOW_FLAGS) -R home
 	@if $(HAS_HOST); then $(HOST_STOW) -R "$(HOST)"; fi
 	@bash scripts/link-shared.sh link "$(TARGET)"
+	@bash scripts/heavy-policy.sh install "$(TARGET)"
 	@bash scripts/link-shared.sh record "$(TARGET)"
 
 check: check-prereqs
@@ -34,6 +35,7 @@ test: check-prereqs
 	@python3 tests/test-study-book.py
 
 uninstall:
+	@bash scripts/heavy-policy.sh uninstall "$(TARGET)"
 	@if [ -d "$(TARGET)" ] && $(HAS_HOST); then $(HOST_STOW) -D "$(HOST)"; fi
 	@if [ -d home ] && [ -d "$(TARGET)" ]; then $(STOW) $(STOW_FLAGS) -D home; fi
 	@bash scripts/link-shared.sh uninstall "$(TARGET)"
@@ -53,3 +55,4 @@ help:
 	@echo "setup             - install helper tooling (ccusage)"
 	@echo "TARGET=/path      - deploy for another home (with install, check)"
 	@echo "HOST=name         - stow hosts/<name>/ instead of the hostname's folder"
+	@echo "HEAVY_JOBS=mode   - auto detects portable hosts, deny writes the policy, allow removes it"
