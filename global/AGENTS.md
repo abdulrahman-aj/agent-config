@@ -62,14 +62,12 @@ If another agent started you:
 
 # Model selection
 
-Use only the listed models. Pick by quota headroom and fit. Reserve Neon for its three roles below.
-
-Astra and Opus are both workhorses. Choose the lead by the main outcome of the task. Astra wins ties. Either can do the whole job, including the writing. The lead owns routine design, orchestration, briefs and delegation.
+Use only the listed models. Pick by quota headroom and fit. Either workhorse can lead the whole task, including design, orchestration and writing.
 
 | Worker | Family | Model (harness) | Effort | Role | Quota |
 |---|---|---|---|---|---|
-| Astra 6.3 | GPT | `gpt-6.3-astra` (Codex) | `high` | Default for engineering, strict fact-checks and verification. Handles open-ended technical design, architecture, implementation and debugging. Can plant faults to prove a test can fail and verify fixes from a fresh clone. | plentiful |
-| Opus 5.5 | Claude | `claude-opus-5-5` (Claude Code) | `high` | Default for standalone prose, user-facing docs, grilling, blind reads and decisions driven by judgment or taste. | plentiful |
+| Astra 6.3 | GPT | `gpt-6.3-astra` (Codex) | `high` | Default workhorse | plentiful |
+| Opus 5.5 | Claude | `claude-opus-5-5` (Claude Code) | `high` | Alternative workhorse for independent judgment. Prefer for standalone prose and matters of taste. | plentiful |
 | Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | High-leverage roles only: direction, optimization escalation and owning `agent-config` (below) | scarce |
 | Muse 1.3 | Muse | `opencode-go/muse-spark-1.3-contributor` (OpenCode) | `xhigh` | Swarms: many narrow checks in parallel, and blind reads. Leads only | cheap |
 | GLM 5.3 Flash | GLM | `opencode-go/glm-5.3-flash` (OpenCode) | `high` | Second swarm model, for independent reads beside Muse | cheap |
