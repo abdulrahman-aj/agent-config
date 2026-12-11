@@ -23,9 +23,9 @@
 * **Bug discipline.** Fix the root cause, not the symptom. When two fixes sharing one assumption fail the same gate, stop fixing, write that assumption down and test it directly before the next attempt. Add a regression test when the bug could plausibly recur.
 * **Porting.** Document omissions and divergences in the target repository.
 * **Review.** Before the user sees work, a model from a family other than the author's reviews it (the Family column in Model selection):
-  * **Claude work.** Sol reviews it.
-  * **Sol's work.** Opus reviews it.
-  * **Neon's or other work.** Sol or Opus, whichever has quota, reviews it.
+  * **Claude work.** Astra reviews it.
+  * **Astra's work.** Opus reviews it.
+  * **Neon's or other work.** Astra or Opus, whichever has quota, reviews it.
 
   Neon doesn't do routine reviews, so if no eligible reviewer has quota, schedule a wake for the earliest reset. Check YAGNI first.
 * **PRs only.** Land work through PRs. Never push to main or rewrite history.
@@ -41,7 +41,7 @@ If no agent started you and you delegate:
 * Brief fully: how to verify, what is known and the open questions. For a long job, write the literal `agent-wait` steps. When the work adds or changes a test or rule, list the project's own solutions that must still pass.
 * Workers sign commits with their own model's trailer, never yours.
 * Start implementers and gates yourself. Never brief a worker to start them.
-* Run at most four Opus children, four Sol children and one Neon child at once. Cheap models may fan out, though a single deterministic script beats fanning out subagents for mechanical work.
+* Run at most four Opus children, four Astra children and one Neon child at once. Cheap models may fan out, though a single deterministic script beats fanning out subagents for mechanical work.
 * Load `request-review` before briefing a reviewer or acting on its findings.
 * **In T3:**
   * Send follow-ups and re-checks to the child that did the work (`t3_thread_send`), not a new `delegate_task`, so it keeps its context. This overrides T3's own rule.
@@ -62,12 +62,12 @@ If another agent started you:
 
 # Model selection
 
-Pick by quota headroom and fit. Opus is the default workhorse, and Sol is a second workhorse for hard, well-specified work where mistakes are costly. Neon is scarce, so keep it for the high-leverage roles below. Use only these:
+Use only the listed models. Pick by quota headroom and fit. Either workhorse can lead the whole task, including design, orchestration and writing.
 
 | Worker | Family | Model (harness) | Effort | Role | Quota |
 |---|---|---|---|---|---|
-| Opus 5.5 | Claude | `claude-opus-5-5` (Claude Code) | `high` | Default workhorse: design, orchestration, briefs, grilling, prose and user-facing docs, blind reads, review and judgment or taste | plentiful |
-| Sol 6.2 | GPT | `gpt-6.2-sol` (Codex) | `high` | Second workhorse: implementation with precise contracts (concurrency, state machines, security boundaries), strict fact-checks, debugging from a reproduction, planting faults to prove a test can fail, fresh-clone verification and review. Not for writing prose or user-facing docs | plentiful |
+| Astra 6.3 | GPT | `gpt-6.3-astra` (Codex) | `high` | Default workhorse | plentiful |
+| Opus 5.5 | Claude | `claude-opus-5-5` (Claude Code) | `high` | Alternative workhorse for independent judgment. Prefer for standalone prose and matters of taste. | plentiful |
 | Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | High-leverage roles only: direction, optimization escalation and owning `agent-config` (below) | scarce |
 | Muse 1.3 | Muse | `opencode-go/muse-spark-1.3-contributor` (OpenCode) | `xhigh` | Swarms: many narrow checks in parallel, and blind reads. Leads only | cheap |
 | GLM 5.3 Flash | GLM | `opencode-go/glm-5.3-flash` (OpenCode) | `high` | Second swarm model, for independent reads beside Muse | cheap |
@@ -75,9 +75,9 @@ Pick by quota headroom and fit. Opus is the default workhorse, and Sol is a seco
 
 Neon's three roles:
 
-* **Direction.** Opus handles routine design and drafts or frames the options first. Call Neon when the user asks, or before locking in work costly to redo across a project or document (architecture, top-level structure, real alternatives or a cold read).
-* **Optimization escalation.** Escalate when Opus and Sol stall on a measurable target (about two rounds without gain), whether on performance or when tuning prompts, rules and skills.
-* **Owning `agent-config`.** Neon writes or redesigns substantive changes (a new or reworded rule, a restructured skill). Opus writes small mechanical edits (a path, a typo, a model id), and Neon reviews one as well only when it changes how a rule reads.
+* **Direction.** The lead drafts or frames the options first. Call Neon when the user asks, or before locking in work costly to redo across a project or document (architecture, top-level structure, real alternatives or a cold read).
+* **Optimization escalation.** Escalate when Opus and Astra stall on a measurable target (about two rounds without gain), whether on performance or when tuning prompts, rules and skills.
+* **Owning `agent-config`.** Neon writes or redesigns substantive changes (a new or reworded rule, a restructured skill). The lead makes small mechanical edits (a path, a typo, a model id), and Neon reviews one as well only when it changes how a rule reads.
 
 Before starting work on a scarce model, run `ai-usage --table <provider>` (claude, codex, opencode-go or antigravity) to see its quota: percent used and reset time per window.
 
