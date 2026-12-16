@@ -25,17 +25,7 @@
 #           until EOF after `exit`; 9 holds the host slot lock until after cleanup.
 #           Child processes close 8>&- 9>&- so daemons never inherit locks.
 
-is_denied() {
-  [ "${AGENT_HEAVY_JOBS:-}" = deny ] && return 0
-  XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" \
-    systemctl --user show-environment 2>/dev/null | grep -qx 'AGENT_HEAVY_JOBS=deny' && return 0
-  local p
-  for p in /usr/lib/systemd/user-environment-generators/30-systemd-environment-d-generator \
-           /lib/systemd/user-environment-generators/30-systemd-environment-d-generator; do
-    if [ -x "$p" ]; then "$p" 2>/dev/null | grep -qx 'AGENT_HEAVY_JOBS=deny'; return $?; fi
-  done
-  grep -qxs 'AGENT_HEAVY_JOBS=deny' "${XDG_CONFIG_HOME:-$HOME/.config}"/environment.d/*.conf
-}
+is_denied() { ! heavy_system worker; }
 
 # Run mark in a subshell so a broken stderr pipe after client SIGKILL cannot
 # kill the main shell before .heavy-cleanup finishes.
@@ -111,14 +101,7 @@ if [ -n "${stage_gitdir:-}" ]; then
   fi
 fi
 
-# One slot per 10 GiB of host RAM and 8 CPUs (min 1): an 8 GiB VM or parallel
-# build/test suite needs ~10 GiB RAM and ~8 CPUs with headroom.
-proc_root=${HEAVY_PROC_ROOT:-/proc}
-mem_slots=$(awk '/^MemTotal:/ {print int($2 / 10485760)}' "$proc_root/meminfo" 2>/dev/null)
-cpu_slots=$(($(env -u OMP_NUM_THREADS -u OMP_THREAD_LIMIT nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1) / 8))
-slots=${mem_slots:-1}
-[ "$cpu_slots" -lt "$slots" ] && slots=$cpu_slots
-[ "$slots" -lt 1 ] && slots=1
+slots=$(heavy_system slots) || slots=1
 lock_dir=${lock_dir:-/tmp/heavy-$(id -u)}
 [ -L "$lock_dir" ] && fail lock-failed "$lock_dir"
 # shellcheck disable=SC2174  # 0700 on the lock dir only; parents keep the umask

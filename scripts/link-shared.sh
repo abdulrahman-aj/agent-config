@@ -50,6 +50,7 @@ record="$(record_path "$target")"
 # updates this repo before dotfiles, or a sandbox, which never runs dotfiles.
 # Drop it once every such install, sandboxes included, has run this install
 # since the move.
+# .config/environment.d stays until old hosts/ 60-agent-heavy-jobs.conf symlinks are pruned.
 roots=(.agents .claude .codex .config/opencode .config/environment.d .gemini/AGENTS.md .gemini/config/skills .local/bin .local/libexec/heavy .t3)
 acted=0
 # TARGET paths slated for removal in --check mode (already gone on install).
