@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
-"""Run a heavy job locally or on an eligible Tailscale peer.
+"""Run a heavy job locally or on a Tailscale worker.
 
 COMMAND runs from cwd via `bash -c`: one word is a shell line (`heavy -- 'cd lab
 && make'`), several are an argv (`heavy -- touch "my file"`). Remote runs stage
 under ~/.cache/heavy/work/<id>/tree (linked worktrees get their own common .git
-copy under .../git) with 1 slot per 10 GiB host RAM (min 1). `heavy:` lines go
+copy under .../git) with 1 slot per 10 GiB effective RAM (min 1). `heavy:` lines go
 to stderr; exit status is the job's.
 """
 
 import argparse
 import contextlib
 import fcntl
-import getpass
 import hashlib
-import json
 import os
+from pathlib import Path
 import secrets
 import shlex
 import signal
@@ -25,6 +24,11 @@ import tempfile
 import threading
 import time
 
+LIBEXEC = Path(__file__).resolve().parent.parent / "libexec/heavy"
+sys.path.insert(0, str(LIBEXEC))
+sys.dont_write_bytecode = True
+from heavy_system import has_worker_tags, host_slots, sandbox_is_worker, tailscale_status
+
 SSH = os.environ.get("HEAVY_SSH", "ssh")
 CONNECT_TIMEOUT = 5  # seconds; per-peer ssh timeout for probing and transport
 SSH_ARGS = [SSH, "-o", "BatchMode=yes", "-o", f"ConnectTimeout={CONNECT_TIMEOUT}"]
@@ -34,16 +38,18 @@ GRACE = 10  # seconds between SIGTERM and SIGKILL for a job's process group
 FAILED = 255  # heavy's own failures; the job didn't run or its status was lost
 DENIED = object()  # peer began denying before the remote job started
 MARK = f"\x1eheavy-{secrets.token_hex(8)} ".encode()  # per-run protocol prefix on stderr
-REMOTE_SH = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "libexec", "heavy", "remote.sh")
+SANDBOX_DENIED = "this sandbox doesn't accept heavy jobs; report that the job needs a worker"
 
 EPILOG = """\
 routing:
-  Non-denying host (AGENT_HEAVY_JOBS != deny): runs locally, always.
-  Denying host (AGENT_HEAVY_JOBS=deny): reads own online Linux peers from
-  `tailscale status --json`, sorts by full MagicDNS name (or Tailscale IP),
-  probes over ssh as current user, and picks the first eligible peer (deny is
-  re-checked before starting and after taking a slot). Fallback runs locally
-  with AGENT_HEAVY_JOBS unset for that job.
+  Worker sandboxes run locally. Other sandboxes refuse heavy jobs.
+  Outside a sandbox, a non-denying host runs locally. A host with
+  AGENT_HEAVY_JOBS=deny probes online Linux workers over SSH as agent, in
+  MagicDNS name order (or Tailscale IP). Workers carry both tag:t3-sandbox
+  and tag:t3-sandbox-worker and are checked again before launch.
+  If no worker answers or all eligible workers begin denying before launch,
+  heavy exits 255. With --allow-local, it falls back locally with
+  AGENT_HEAVY_JOBS unset. Once a remote job starts, heavy never retries it locally.
 
 staging and repo files:
   Staged copies live under ~/.cache/heavy/work on the peer (clear with:
@@ -61,10 +67,11 @@ stop_signal = None
 
 def remote_script(**env):
     """Wrap remote.sh in `{ ... }` with shlex-quoted variable assignments for `bash -l -s`."""
-    with open(REMOTE_SH) as f:
-        body = f.read()
+    body = (LIBEXEC / "remote.sh").read_text()
+    # Ship the checks with the runner so the peer can use them before staging.
+    checks = shlex.quote((LIBEXEC / "heavy_system.py").read_text())
     header = "".join(f"{k}={shlex.quote(v)}\n" for k, v in env.items())
-    return f"{header}{{\n{body}\n}}\n".encode()
+    return f'{header}{{\nheavy_system() {{ python3 -c {checks} "$@"; }}\n{body}\n}}\n'.encode()
 
 
 def write_stderr(data):
@@ -75,18 +82,6 @@ def write_stderr(data):
 
 def say(message):
     write_stderr(f"heavy: {message}\n".encode())
-
-
-def host_slots():
-    """One slot per 10 GiB of host RAM (min 1): an 8 GiB VM or heavy build needs ~10 GiB with headroom."""
-    try:
-        with open("/proc/meminfo") as f:
-            for line in f:
-                if line.startswith("MemTotal:"):
-                    return max(1, int(line.split()[1]) // (10 * 1024 * 1024))
-    except OSError:
-        pass
-    return 1
 
 
 def git(*args):
@@ -184,7 +179,7 @@ def drain_group(pgid):
         kill_pid(pgid, signal.SIGKILL, group=True)
 
 
-def run_local(command, root, outs, lift_deny=False):
+def run_local(command, root, outs, lift_deny=False, sandbox=False):
     started = time.monotonic()
     slots = host_slots()
     try:
@@ -194,6 +189,11 @@ def run_local(command, root, outs, lift_deny=False):
         return FAILED
     if slot is None:
         return 128 + stop_signal
+    if sandbox:
+        allowed = sandbox_is_worker()
+        if stop_signal is not None or not allowed:
+            os.close(slot_fd)
+            return failed(SANDBOX_DENIED)
     queued = time.monotonic() - started
     say(f"running on {socket.gethostname()}, slot {slot}/{slots}, after {queued:.1f}s in queue")
     job_env = {k: v for k, v in os.environ.items() if k != "AGENT_HEAVY_JOBS"} if lift_deny else None
@@ -299,6 +299,8 @@ def run_remote(command, root, outs, peer, target, ssh_args):
         command=command,
     )
     rsh = shlex.join(ssh_args)
+    user, host = target.split("@", 1)
+    rsync_target = f"{user}@[{host}]" if ":" in host else target
     # Own session keeps Ctrl-C or group kill off ssh so heavy closes stdin and still hears remote exit.
     ssh = subprocess.Popen([*ssh_args, target, "bash", "-l", "-s"],
                            stdin=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
@@ -325,9 +327,9 @@ def run_remote(command, root, outs, peer, target, ssh_args):
         queued = events["ready"][1] - started
         sync_started = time.monotonic()
         ignore = os.path.join(root, ".heavyignore")
-        uploads = ([(f"mirroring {mirror}", [], f"{mirror}/", f"{target}:{stage_git}/")] if mirror else []) + [
+        uploads = ([(f"mirroring {mirror}", [], f"{mirror}/", f"{rsync_target}:{stage_git}/")] if mirror else []) + [
             (f"copying {root}", [f"--exclude-from={ignore}"] if os.path.isfile(ignore) else [],
-             f"{root}/", f"{target}:{stage_tree}/"),
+             f"{root}/", f"{rsync_target}:{stage_tree}/"),
         ]
         # Hold peer upload.lock and verify this run's token inside the receiver so a surviving
         # rsync from a SIGKILLed client can never overwrite a later run's staging files.
@@ -359,7 +361,7 @@ def run_remote(command, root, outs, peer, target, ssh_args):
         for out in outs if "exit" in events else []:  # copy-back runs while peer still holds fd 8
             if stop_signal is not None:
                 break
-            copy_back(out, stage_tree, real_root, peer, target, rsh)
+            copy_back(out, stage_tree, real_root, peer, rsync_target, rsh)
         copy_time = time.monotonic() - copy_started
         if "exit" not in events:
             err_msg = f"lost the job on {peer}"
@@ -418,7 +420,7 @@ def stop_remote(ssh, done):
             ssh.kill()
 
 
-def copy_back(out, stage_tree, real_root, peer, target, rsh):
+def copy_back(out, stage_tree, real_root, peer, rsync_target, rsh):
     """Copy back what the job made or updated; never overwrite .git."""
     path = os.path.relpath(os.path.realpath(os.path.join(os.getcwd(), out)), real_root)
     if path == ".." or path.startswith(".." + os.sep):
@@ -428,7 +430,7 @@ def copy_back(out, stage_tree, real_root, peer, target, rsh):
         say(f"--out {out}: refusing to overwrite .git, skipped")
         return
     rc, stdout, stderr = run_rsync(["rsync", "-aRs", "--update", "--exclude=.git", "--out-format=%n", "-e", rsh,
-                                    f"{target}:{stage_tree}/./{path}", f"{real_root}/"], capture=True)
+                                    f"{rsync_target}:{stage_tree}/./{path}", f"{real_root}/"], capture=True)
     if rc == 23 and "No such file" in stderr:
         say(f"--out {out}: not on {peer} after the job")
     elif rc:
@@ -439,25 +441,17 @@ def copy_back(out, stage_tree, real_root, peer, target, rsh):
 
 
 def tailscale_peers():
-    """Own online Linux peers from `tailscale status --json`: (label, host, ssh_host_keys), sorted by host."""
-    try:
-        res = subprocess.run(["tailscale", "status", "--json"], stdin=subprocess.DEVNULL,
-                             capture_output=True, text=True, timeout=CONNECT_TIMEOUT)
-        data = json.loads(res.stdout) if res.returncode == 0 else {}
-    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
-        return []
-    self_uid = (data.get("Self") or {}).get("UserID")
-    if data.get("BackendState") != "Running" or self_uid is None:
-        return []
+    """Online Linux workers as (label, host, ssh_host_keys), sorted by host."""
+    data = tailscale_status()
     suffix = (data.get("MagicDNSSuffix") or "").strip(".")
     peers = {}
     for p in (data.get("Peer") or {}).values():
         if not isinstance(p, dict) or not p.get("Online") or p.get("ShareeNode"):
             continue
-        if (p.get("OS") or "").lower() != "linux" or p.get("UserID") != self_uid:
+        if (p.get("OS") or "").lower() != "linux" or not has_worker_tags(p):
             continue
         dns = (p.get("DNSName") or "").rstrip(".")
-        if suffix and not dns.endswith("." + suffix):
+        if dns and suffix and not dns.endswith("." + suffix):
             continue
         ips = p.get("TailscaleIPs") or []
         host = dns or next((a for a in ips if ":" not in a), ips[0] if ips else "")
@@ -502,38 +496,48 @@ def on_signal(signum, _frame):
 
 def main():
     parser = argparse.ArgumentParser(
-        description=__doc__, usage="heavy [--out PATH]... [--] COMMAND...",
+        description=__doc__, usage="heavy [--allow-local] [--out PATH]... [--] COMMAND...",
         epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", action="append", default=[], metavar="PATH",
                         help="after a remote run, copy PATH (relative to here) back if created/updated; repeatable")
+    parser.add_argument("--allow-local", action="store_true",
+                        help="allow local fallback on a denying host if no worker can launch the job")
     parser.add_argument("command", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
     args = parser.parse_args()
     words = args.command[1:] if args.command[:1] == ["--"] else args.command
     if not words:
         parser.error("a command is required")
-    command = words[0] if len(words) == 1 else shlex.join(words)
     for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(signum, on_signal)
+    sandbox = os.environ.get("T3_SANDBOX") == "1"
+    if sandbox and not sandbox_is_worker():
+        return failed(SANDBOX_DENIED)
+    route_remote = not sandbox and os.environ.get("AGENT_HEAVY_JOBS") == "deny"
+    command = words[0] if len(words) == 1 else shlex.join(words)
     root = git("rev-parse", "--show-toplevel")
-    if os.environ.get("AGENT_HEAVY_JOBS") == "deny":
-        user = getpass.getuser()
+    if route_remote:
         for label, host, host_keys in tailscale_peers():
             if stop_signal is not None:
                 return 128 + stop_signal
+            target = f"agent@{host}"
             with ssh_args_for(host, host_keys) as ssh_args:
-                target = f"{user}@{host}"
-                if not probe_peer(target, ssh_args):
+                eligible = probe_peer(target, ssh_args)
+                if stop_signal is not None:
+                    return 128 + stop_signal
+                if not eligible:
                     continue
                 rc = run_remote(command, root, args.out, label, target, ssh_args)
                 if rc is DENIED:
-                    say(f"{label} now sets AGENT_HEAVY_JOBS=deny; skipping")
+                    say(f"{label} stopped accepting heavy jobs before launch; skipping")
                     continue
                 return rc
         if stop_signal is not None:
             return 128 + stop_signal
-        say("no eligible peer answered; running here with AGENT_HEAVY_JOBS lifted")
+        if not args.allow_local:
+            return failed("no eligible worker answered or remained available before launch")
+        say("no eligible worker available; running here with AGENT_HEAVY_JOBS lifted")
         return run_local(command, root, args.out, lift_deny=True)
-    return run_local(command, root, args.out)
+    return run_local(command, root, args.out, sandbox=sandbox)
 
 
 if __name__ == "__main__":

@@ -25,17 +25,7 @@
 #           until EOF after `exit`; 9 holds the RAM slot lock until after cleanup.
 #           Child processes close 8>&- 9>&- so daemons never inherit locks.
 
-is_denied() {
-  [ "${AGENT_HEAVY_JOBS:-}" = deny ] && return 0
-  XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" \
-    systemctl --user show-environment 2>/dev/null | grep -qx 'AGENT_HEAVY_JOBS=deny' && return 0
-  local p
-  for p in /usr/lib/systemd/user-environment-generators/30-systemd-environment-d-generator \
-           /lib/systemd/user-environment-generators/30-systemd-environment-d-generator; do
-    if [ -x "$p" ]; then "$p" 2>/dev/null | grep -qx 'AGENT_HEAVY_JOBS=deny'; return $?; fi
-  done
-  grep -qxs 'AGENT_HEAVY_JOBS=deny' "${XDG_CONFIG_HOME:-$HOME/.config}"/environment.d/*.conf
-}
+is_denied() { ! heavy_system worker; }
 
 # Run mark in a subshell so a broken stderr pipe after client SIGKILL cannot
 # kill the main shell before .heavy-cleanup finishes.
@@ -106,9 +96,7 @@ if [ -n "${stage_gitdir:-}" ]; then
   fi
 fi
 
-# One slot per 10 GiB of host RAM (min 1): an 8 GiB VM or heavy build needs ~10 GiB with headroom.
-slots=$(awk '/^MemTotal:/ {s = int($2 / 10485760); print (s < 1 ? 1 : s)}' /proc/meminfo 2>/dev/null)
-slots=${slots:-1}
+slots=$(heavy_system slots) || slots=1
 lock_dir=${lock_dir:-/tmp/heavy-$(id -u)}
 # shellcheck disable=SC2174  # 0700 on the lock dir only; parents keep the umask
 mkdir -m 700 -p -- "$lock_dir" || fail lock-failed "$lock_dir"
