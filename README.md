@@ -5,27 +5,26 @@ Personal instructions, skills, and OpenCode config for T3.
 ## Install
 
 Install Git, GNU Make, GNU Stow, Python 3, `rsync` and `flock` (from util-linux)
-first, plus npm for `make setup` and the Codex CLI below. Run everything as a
-regular user, because `make test` fails as root. The `study-book` skill also
-needs Nix with the `nix-command` and `flakes` features enabled.
+first, plus [mise](https://mise.jdx.dev), Node.js and npm for `make setup`.
+Run everything as a regular user, because `make test` fails as root. The
+`study-book` skill also needs Nix with the `nix-command` and `flakes` features
+enabled.
 
 ```bash
 git clone https://github.com/abdulrahman-aj/agent-config.git ~/agent-config
 make -C ~/agent-config
-# Helper tooling (ccusage). The prefix avoids a root-owned global npm directory.
+# The prefix keeps ccusage out of the root-owned global npm directory.
 npm_config_prefix="$HOME/.local" make -C ~/agent-config setup
 make -C ~/agent-config test
 ```
 
 `make` links helpers such as `agent-wait` and `ai-usage` into `~/.local/bin`,
-so put that directory on `PATH`. The agent CLIs aren't installed here. With
-[mise](https://mise.jdx.dev), for example:
-
-```bash
-mise use -g claude npm:@openai/codex agy opencode
-```
-
+so put that directory and mise's shims on `PATH`. `make setup` installs or
+updates Claude Code, Codex, Antigravity, OpenCode and ccusage.
 This repo holds no credentials, so sign in to each CLI where it needs an account.
+
+`mise use -g` and `mise unuse -g` can edit this repo through the `agents.toml` link.
+For personal pins, use `--path ~/.config/mise/config.toml` instead of `-g`.
 
 The links point into the checkout you run `make` from (`~/agent-config`), so
 edits there are live for every agent. Edit in a git worktree when a change

@@ -5,6 +5,7 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 export XDG_CACHE_HOME="$scratch/cache" HEAVY_JOBS=allow
+unset T3_SANDBOX
 checkout="$scratch/checkout with spaces"
 target="$scratch/home with spaces"
 roots=(.agents .claude .config/opencode .gemini/config)
@@ -32,7 +33,22 @@ mkdir -p "$target/.codex"
 ln -s "$checkout/global/AGENTS.md" "$scratch/mid-instructions"
 ln -s "$scratch/mid-instructions" "$target/.codex/AGENTS.md"
 
+(
+    target="$scratch/sandbox"
+    fragment="$target/.config/mise/conf.d/agents.toml"
+    T3_SANDBOX=1 deploy install
+    [[ ! -e "$fragment" && ! -L "$fragment" ]] || fail "sandbox got the agent CLIs"
+    # A local file conflicts only on hosts that would link the fragment.
+    mkdir -p "$(dirname "$fragment")"
+    touch "$fragment"
+    T3_SANDBOX=1 deploy check
+    if deploy check 2>/dev/null; then
+        fail "check missed a conflicting mise fragment"
+    fi
+)
+
 deploy install
+[[ -L "$target/.config/mise/conf.d/agents.toml" ]] || fail "mise fragment not linked"
 deploy install
 record_is || fail "repo record wrong"
 deploy check
