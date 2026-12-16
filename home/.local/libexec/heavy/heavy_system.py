@@ -31,7 +31,7 @@ def sandbox_is_worker():
 
 
 def host_slots():
-    """Size slots for an 8 GiB VM or build, with 2 GiB of headroom."""
+    """Allow 10 GiB and 8 CPUs per parallel build or VM, including headroom."""
     proc = Path(os.environ.get("HEAVY_PROC_ROOT", "/proc"))
     root = Path(os.environ.get("HEAVY_CGROUP_ROOT", "/sys/fs/cgroup"))
     try:
@@ -53,7 +53,11 @@ def host_slots():
                     total = min(total, int(limit))
             except OSError:
                 continue
-    return max(1, total // (10 * GIB))
+    try:
+        cpus = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        cpus = os.cpu_count() or 1
+    return max(1, min(total // (10 * GIB), cpus // 8))
 
 
 if __name__ == "__main__":
