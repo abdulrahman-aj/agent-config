@@ -31,12 +31,11 @@
   Neon doesn't do routine reviews, so if no eligible reviewer has quota, schedule a wake for the earliest reset. Check YAGNI first.
 * **PRs only.** Land work through PRs. Never push to main or rewrite history.
 * **Merges.** Ask to merge separately, after the user sees the final diff, unless the project grants merge authority.
-* **Public repos.** Never name or quote private projects, machines or people in them.
+* **Public repos.** Never name or quote the owner's private projects, machines or identities in them. Crediting upstream authors and licenses is fine.
 
 # Host disks and boot
-* Never modify any host's physical disks, partition tables, UEFI boot entries or installed boot configuration (`/boot`, `/efi`, host bootloader configs), directly or through disk passthrough, raw device mappings or device aliases.
-* Read-only inspection and editing installer or bootloader source files in a repo are fine.
-* Building ISO image files, attaching loop devices, formatting virtual disks and changing guest boot state are allowed only on file-backed images whose whole backing chain (qcow2 bases, loop files) is verified file-backed. Keep writable state in disposable files, and isolate guest firmware when a VM uses firmware. A verified reusable base may stay read-only in the chain.
+* Never modify any host's physical disks, partition tables, UEFI boot entries or installed boot configuration (`/boot`, `/efi`, host bootloader configs), directly or through disk passthrough or raw device mappings.
+* Read-only host inspection, editing installer or bootloader files in a repo, and working on file-backed virtual images and ISOs are fine.
 
 # Delegation
 
@@ -90,7 +89,6 @@ Before starting work on a scarce model, run `ai-usage --table <provider>` (claud
 Never mention quota, cost or time pressure to a child, because it makes the child cut checks. Plan around quota yourself: order the work, and ask for findings to be written down as they're confirmed.
 
 # Heavy jobs
-* On a host with `AGENT_HEAVY_JOBS=deny`, run heavy repo builds, VMs and tests through `heavy -- <command>` (see `heavy --help`), wrapped in `agent-wait` for long jobs.
-* Inside a T3 sandbox (`T3_SANDBOX=1`), run heavy builds, VMs and tests through `heavy` even when `AGENT_HEAVY_JOBS` is unset. Sandboxes don't set it, so a project's own guard won't stop a direct run.
-* If `heavy` refuses or exits 255, don't run the job locally or SSH out. Report that it's blocked, and use `--allow-local` only with explicit authorization.
-* Before launching a VM, check available memory (`free -h`) on the host that will run it, and run that check inside the same `heavy` command for routed jobs.
+* When `AGENT_HEAVY_JOBS=deny` or `T3_SANDBOX=1` is set, run heavy builds, VMs and tests through `heavy -- <command>` (see `heavy --help`), wrapped in `agent-wait` for long jobs.
+* If `heavy` refuses or reports that it couldn't start the job, don't run the job locally or SSH out. Report that it's blocked, and use `--allow-local` only with explicit authorization.
+* Before launching a VM, check available memory on the host that will run it, inside the same `heavy` command for routed jobs. Use the effective cgroup limit when one is set, because `free` can report the host's RAM inside a sandbox or container.

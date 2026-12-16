@@ -60,6 +60,8 @@ staging and repo files:
   .heavy-cleanup  bash script at worktree root run after job, even on signal
 
 exit codes: job status unchanged; 128+N on signal N; 255 heavy error; 2 bad args
+A job can also exit 255; check `heavy:` on stderr (`running on` and `done on`
+for a started job, `lost the job` if the peer drops, or a pre-launch error).
 TERM/INT/HUP stops the job group (here or on peer) and runs .heavy-cleanup.
 A KILL leaves a local job running; a remote one stops when its ssh pipe closes.
 """
