@@ -16,8 +16,7 @@ shouldn't go live yet.
 
 By default, `make install` sets `AGENT_HEAVY_JOBS=deny` for portable hosts.
 Use `HEAVY_JOBS=deny make install` to set the policy explicitly or
-`HEAVY_JOBS=allow make install` to remove `61-agent-heavy-jobs.conf`. Any policy
-from `hosts/<hostname>/` also applies.
+`HEAVY_JOBS=allow make install` to remove `61-agent-heavy-jobs.conf`.
 
 On a denying host, `heavy` routes jobs to eligible Tailscale worker sandboxes
 and exits 255 if no worker can start the job. With explicit authorization,
@@ -26,8 +25,8 @@ and exits 255 if no worker can start the job. With explicit authorization,
 ## One source
 
 Edit `global/AGENTS.md` for personal instructions, `global/skills/<name>/SKILL.md` for skills,
-`home/` for files stowed 1:1, and `hosts/<hostname>/` for files stowed on one machine only.
-Fan-outs (one source, many homes) are linked by `scripts/link-shared.sh` instead. Anything 1:1 lives under `home/` or `hosts/<hostname>/`.
+and `home/` for files stowed 1:1.
+Fan-outs (one source, many homes) are linked by `scripts/link-shared.sh` instead. Anything 1:1 lives under `home/`.
 
 | Installed path | Source |
 | --- | --- |
@@ -41,7 +40,6 @@ Fan-outs (one source, many homes) are linked by `scripts/link-shared.sh` instead
 | `~/.config/opencode/skills/<name>` | `global/skills/<name>/` |
 | `~/.gemini/config/skills/<name>` | `global/skills/<name>/` |
 | `~/<path>` | `home/<path>` |
-| `~/<path>` (per host) | `hosts/<hostname>/<path>` |
 
 Native directories remain real, so separately installed skills coexist.
 

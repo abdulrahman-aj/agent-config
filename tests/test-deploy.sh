@@ -12,12 +12,12 @@ record_key="$(printf '%s' "$target" | cksum | cut -d' ' -f1)"
 record_is() { [[ "$(cat "$XDG_CACHE_HOME/agent-config/repo.$record_key")" == "$(realpath "$checkout")" ]]; }
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
-deploy() { make -s -C "$checkout" "$@" TARGET="$target" HOST=zenbook-dux >/dev/null; }
+deploy() { make -s -C "$checkout" "$@" TARGET="$target" >/dev/null; }
 
 # Legacy double-hop links (via an intermediate alias, as the old farm made)
 # must be normalized to a single hop on install.
 mkdir -p "$checkout/global/skills/example" "$scratch/omarchy"
-cp -R "$repo/Makefile" "$repo/scripts" "$repo/home" "$repo/hosts" "$checkout/"
+cp -R "$repo/Makefile" "$repo/scripts" "$repo/home" "$checkout/"
 printf 'instructions\n' > "$checkout/global/AGENTS.md"
 printf 'skill\n' > "$checkout/global/skills/example/SKILL.md"
 printf 'system skill\n' > "$scratch/omarchy/SKILL.md"
@@ -35,8 +35,6 @@ ln -s "$scratch/mid-instructions" "$target/.codex/AGENTS.md"
 deploy install
 deploy install
 record_is || fail "repo record wrong"
-[[ "$(realpath "$target/.config/environment.d/60-agent-heavy-jobs.conf")" == "$checkout/hosts/zenbook-dux/.config/environment.d/60-agent-heavy-jobs.conf" ]] \
-    || fail "host file is not linked"
 deploy check
 while IFS= read -r -d '' config; do
     relative="${config#"$checkout/home/"}"
@@ -171,12 +169,11 @@ if make -s -C "$checkout" check TARGET="$scratch/nonexistent" \
 fi
 make -s -C "$checkout" uninstall TARGET="$scratch/nonexistent" >/dev/null
 [[ ! -e "$scratch/nonexistent" ]] || fail "check or uninstall created the missing target"
-[[ ! -L "$target/.config/environment.d/60-agent-heavy-jobs.conf" ]] || fail "host link remains"
 
 # A fresh home has none of the harness directories yet; install must create them.
 fresh="$scratch/fresh home"
 mkdir "$fresh"
-make -s -C "$checkout" install TARGET="$fresh" HOST=zenbook-dux >/dev/null
+make -s -C "$checkout" install TARGET="$fresh" >/dev/null
 [[ "$(realpath "$fresh/.gemini/config/skills/example")" == "$checkout/global/skills/example" ]] \
     || fail "skill not linked into a fresh home"
 
