@@ -4,11 +4,27 @@ Personal instructions, skills, and OpenCode config for T3.
 
 ## Install
 
+Install Git, GNU Make, GNU Stow, Python 3, `rsync` and `flock` (from util-linux)
+first, plus npm for `make setup` and the Codex CLI below. Run everything as a
+regular user, because `make test` fails as root. The `study-book` skill also
+needs Nix with flakes enabled.
+
 ```bash
-git clone git@github.com:abdulrahman-aj/agent-config.git ~/agent-config
+git clone https://github.com/abdulrahman-aj/agent-config.git ~/agent-config
 make -C ~/agent-config
 make -C ~/agent-config setup  # helper tooling (ccusage)
+make -C ~/agent-config test
 ```
+
+`make` links helpers such as `agent-wait` and `ai-usage` into `~/.local/bin`,
+so put that directory on `PATH`. The agent CLIs aren't installed here. With
+[mise](https://mise.jdx.dev), for example:
+
+```bash
+mise use -g claude npm:@openai/codex agy opencode
+```
+
+Each CLI then needs its own sign-in, since this repo holds no credentials.
 
 The links point into the checkout you run `make` from (`~/agent-config`), so
 edits there are live for every agent. Edit in a git worktree when a change
