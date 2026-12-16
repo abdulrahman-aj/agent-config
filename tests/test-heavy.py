@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import signal
 import socket
 import subprocess
@@ -49,8 +50,8 @@ class HeavyTest(unittest.TestCase):
         self.peers_dir = self.root_tmp / "peers"
         self.bin_dir = self.root_tmp / "bin"
         self.repo = self.home / "repo"
-        self.remote_home = self.peers_dir / PEER_A
-        for d in (self.repo, self.remote_home, self.bin_dir):
+        self.remote_home = self.make_peer(PEER_A)
+        for d in (self.repo, self.bin_dir):
             d.mkdir(parents=True)
         self.remote_tree = stage_dir(self.remote_home, self.repo) / "tree"
         self.proc = self.root_tmp / "proc"
@@ -58,7 +59,6 @@ class HeavyTest(unittest.TestCase):
         self.write("meminfo", "MemTotal: 33554432 kB\n", root=self.proc)
         self.write("self/cgroup", "0::/user.slice/session.scope\n", root=self.proc)
         self.set_memory_limits("max", "max", "max")
-        self.set_worker_status(self.remote_home)
         self.ts_json = self.root_tmp / "tailscale.json"
         fake_ts = self.bin_dir / "tailscale"
         fake_ts.write_text(
@@ -111,9 +111,10 @@ class HeavyTest(unittest.TestCase):
         self.ts_json.write_text(json.dumps({"BackendState": "Running", "MagicDNSSuffix": SUFFIX,
                                             "Self": {"UserID": 100}, "Peer": peers}))
 
-    def make_peer(self, dns):
-        home = self.peers_dir / (dns if "." in dns else f"{dns}.{SUFFIX}")
-        home.mkdir(parents=True, exist_ok=True)
+    def make_peer(self, host):
+        home = self.peers_dir / (host if "." in host or ":" in host else f"{host}.{SUFFIX}")
+        # The peer's login shell may have lost the fake tools when /etc/profile reset PATH.
+        self.write(".profile", f'export PATH={shlex.quote(str(self.bin_dir))}:"$PATH"\n', root=home)
         self.set_worker_status(home)
         return home
 
@@ -184,8 +185,9 @@ class HeavyTest(unittest.TestCase):
         self.assertFalse((self.repo / "ran-remote").exists())
 
     def test_peer_login_env_cannot_switch_a_job_into_probe_mode(self):
-        self.write(".profile", "export mode=probe\n", root=self.remote_home)
-        self.assertEqual(self.run_heavy("touch ran-remote", remote=True), 0)
+        with (self.remote_home / ".profile").open("a") as profile:
+            profile.write("export mode=probe peer_login=1\n")
+        self.assertEqual(self.run_heavy('test "$peer_login" = 1 && touch ran-remote', remote=True), 0)
         self.assertTrue((self.remote_tree / "ran-remote").exists())
 
     def test_fallback_requires_opt_in_for_unreachable_or_revoked_worker(self):
@@ -264,9 +266,7 @@ class HeavyTest(unittest.TestCase):
 
     def test_worker_transport_supports_an_ipv6_only_peer(self):
         ip = "fd7a:115c:a1e0::1"
-        peer_home = self.peers_dir / ip
-        peer_home.mkdir()
-        self.set_worker_status(peer_home)
+        peer_home = self.make_peer(ip)
         status = json.loads(self.ts_json.read_text())
         status["Peer"]["k0"].update(DNSName="", TailscaleIPs=[ip])
         self.ts_json.write_text(json.dumps(status))
