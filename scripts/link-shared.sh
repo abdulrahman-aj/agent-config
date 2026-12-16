@@ -50,7 +50,10 @@ record="$(record_path "$target")"
 # updates this repo before dotfiles, or a sandbox, which never runs dotfiles.
 # Drop it once every such install, sandboxes included, has run this install
 # since the move.
-# .config/environment.d stays until old hosts/ 60-agent-heavy-jobs.conf symlinks are pruned.
+# .local/bin still holds other helpers. Keep .local/libexec/heavy and
+# .config/environment.d to prune links to heavy's helpers and the old
+# 60-agent-heavy-jobs.conf. Drop those two roots once every machine and
+# sandbox that linked them has run make install since the move.
 roots=(.agents .claude .codex .config/opencode .config/mise/conf.d .config/environment.d .gemini/AGENTS.md .gemini/config/skills .local/bin .local/libexec/heavy .t3)
 acted=0
 # TARGET paths slated for removal in --check mode (already gone on install).
