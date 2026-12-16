@@ -4,8 +4,8 @@ Personal instructions, skills, and OpenCode config for T3.
 
 ## Install
 
-Install Git, GNU Make, GNU Stow, Python 3, `rsync` and `flock` (from util-linux)
-first, plus [mise](https://mise.jdx.dev), Node.js and npm for `make setup`.
+Install Git, GNU Make, GNU Stow and Python 3 first, plus
+[mise](https://mise.jdx.dev), Node.js and npm for `make setup`.
 Run everything as a regular user, because `make test` fails as root. The
 `study-book` skill also needs Nix with the `nix-command` and `flakes` features
 enabled.
@@ -29,14 +29,6 @@ For personal pins, use `--path ~/.config/mise/config.toml` instead of `-g`.
 The links point into the checkout you run `make` from (`~/agent-config`), so
 edits there are live for every agent. Edit in a git worktree when a change
 shouldn't go live yet.
-
-By default, `make install` sets `AGENT_HEAVY_JOBS=deny` for portable hosts.
-Use `HEAVY_JOBS=deny make install` to set the policy explicitly or
-`HEAVY_JOBS=allow make install` to remove `61-agent-heavy-jobs.conf`.
-
-On a denying host, `heavy` routes jobs to eligible Tailscale worker sandboxes
-and exits 255 if no worker can start the job. With explicit authorization,
-`heavy --allow-local -- <command>` can run the job locally in that case.
 
 ## One source
 
@@ -67,6 +59,6 @@ a change applies when T3 next starts the Claude process. Evidence:
 [PR #13](https://github.com/abdulrahman-aj/agent-config/pull/13).
 
 Restart the harness or refresh the skill catalog to see edited instructions or
-newly deployed skills. Changes to `environment.d` apply after the next login.
+newly deployed skills.
 
 Run `make help` for targets.

@@ -15,7 +15,6 @@ install: check-prereqs
 	@bash scripts/link-shared.sh clean "$(TARGET)"
 	$(STOW) $(STOW_FLAGS) -R home
 	@bash scripts/link-shared.sh link "$(TARGET)"
-	@bash scripts/heavy-policy.sh install "$(TARGET)"
 	@bash scripts/link-shared.sh record "$(TARGET)"
 
 check: check-prereqs
@@ -28,12 +27,10 @@ check: check-prereqs
 test: check-prereqs
 	@bash tests/test-deploy.sh
 	@python3 tests/test-agent-wait.py
-	@python3 tests/test-heavy.py
 	@python3 tests/test-ai-usage.py
 	@python3 tests/test-study-book.py
 
 uninstall:
-	@bash scripts/heavy-policy.sh uninstall "$(TARGET)"
 	@if [ -d home ] && [ -d "$(TARGET)" ]; then $(STOW) $(STOW_FLAGS) -D home; fi
 	@bash scripts/link-shared.sh uninstall "$(TARGET)"
 	@bash scripts/link-shared.sh forget "$(TARGET)"
@@ -53,4 +50,3 @@ help:
 	@echo "uninstall         - remove managed links (run before deleting the checkout)"
 	@echo "setup             - install or update the four agent CLIs and ccusage"
 	@echo "TARGET=/path      - deploy for another home (with install, check)"
-	@echo "HEAVY_JOBS=mode   - auto detects portable hosts, deny writes the policy, allow removes it"
