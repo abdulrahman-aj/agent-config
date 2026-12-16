@@ -1,0 +1,5 @@
+[tools]
+claude = "latest"
+"npm:@openai/codex" = { version = "latest", minimum_release_age = "0s" }
+agy = "latest"
+opencode = "latest"

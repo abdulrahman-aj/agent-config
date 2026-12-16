@@ -51,7 +51,7 @@ record="$(record_path "$target")"
 # Drop it once every such install, sandboxes included, has run this install
 # since the move.
 # .config/environment.d stays until old hosts/ 60-agent-heavy-jobs.conf symlinks are pruned.
-roots=(.agents .claude .codex .config/opencode .config/environment.d .gemini/AGENTS.md .gemini/config/skills .local/bin .local/libexec/heavy .t3)
+roots=(.agents .claude .codex .config/opencode .config/mise/conf.d .config/environment.d .gemini/AGENTS.md .gemini/config/skills .local/bin .local/libexec/heavy .t3)
 acted=0
 # TARGET paths slated for removal in --check mode (already gone on install).
 # The conflict check must evaluate post-clean state, not pre-clean.

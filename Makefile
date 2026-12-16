@@ -3,6 +3,10 @@
 TARGET ?= $(HOME)
 STOW ?= stow
 STOW_FLAGS := --no-folding -d . -t "$(TARGET)"
+ifeq ($(T3_SANDBOX),1)
+# The sandbox chooses its own agents. Its nightly mise upgrade would install all four.
+STOW_FLAGS += --ignore='^\.config/mise/conf\.d/agents\.toml$$'
+endif
 
 all: install
 
@@ -38,6 +42,8 @@ check-prereqs:
 	@for cmd in stow cksum; do command -v "$$cmd" >/dev/null || { echo "Missing required command: $$cmd" >&2; exit 1; }; done
 
 setup:
+	@command -v mise >/dev/null || { echo "Missing required command: mise" >&2; exit 1; }
+	mise upgrade claude npm:@openai/codex agy opencode
 	npm install --global ccusage
 
 help:
@@ -45,6 +51,6 @@ help:
 	@echo "check             - dry-run without changing installed paths; picks up newly added skills"
 	@echo "test              - test deployment and preservation in a temporary home"
 	@echo "uninstall         - remove managed links (run before deleting the checkout)"
-	@echo "setup             - install helper tooling (ccusage)"
+	@echo "setup             - install or update the four agent CLIs and ccusage"
 	@echo "TARGET=/path      - deploy for another home (with install, check)"
 	@echo "HEAVY_JOBS=mode   - auto detects portable hosts, deny writes the policy, allow removes it"
