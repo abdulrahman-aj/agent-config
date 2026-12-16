@@ -31,3 +31,7 @@ Severity for facts (any other real defect is minor):
 * **Blocker.** It causes serious harm if shipped, or the work's central claim is false.
 * **Major.** A user who follows the work gets a wrong outcome, a stated behavior fails or a
   correct alternative fails.
+
+Outside security boundaries, a failure case for an internal check or lint is a blocker or
+major only if a good-faith author would plausibly hit it; contrived bypasses are at most
+minor.

@@ -8,7 +8,9 @@ Personal T3/harness config, deployed to `$HOME`.
 - `home/`: files stowed 1:1 (e.g. `home/.config/opencode/`).
 - `scripts/link-shared.sh`: the 1:N fan-out links plus stale-link repair.
 - `docs/`: notes for maintaining this repo; never deployed. Read
-  `docs/prose-evidence.md` before changing a rule in `global/skills/prose/`.
+  `docs/prose-evidence.md` before changing a rule in `global/skills/prose/`,
+  `docs/agents-evidence.md` before changing or re-adding audited rules in
+  `global/AGENTS.md`, and `docs/eval-guide.md` when testing a rule or skill change blind.
 
 Placement rule: 1:1 files live under `home/`, and 1:N links go in the link script.
 
