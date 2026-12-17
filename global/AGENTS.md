@@ -12,9 +12,9 @@
 * **Embedded scripts.** Don't put more than a few lines of one language in another's strings, such as Python in a `.sh` file or shell in a `.py` file. Give it its own file, and pass values as arguments or variables instead of templating them into the source.
 
 # Testing
-* **Always verify.** Claim success only with evidence. Running the real thing counts; evidence isn't always a new test. Report what you ran and what it showed.
+* **Always verify.** Claim success only with evidence from the committed revision when you commit, or the final state otherwise, because reviewers see only what you committed and some tools skip untracked files. Running the real thing counts; evidence isn't always a new test. Compute every reported number and check every numeric spec bound by measuring the final files or output instead of estimating. Report what you ran and what it showed.
 * **Test what you fear.** Commit tests for logic that is likely or costly to break. Skip tests for declarative config, docs and trivial changes.
-* **Behavior over implementation.** Test observable behavior. Never assert file contents, exact strings or mocked command sequences.
+* **Behavior over implementation.** Test observable behavior. Never assert file contents, exact strings or mocked command sequences. Prove any new test, or one whose inputs or assertions changed, fails when the guarded behavior breaks. For a check that judges other code, such as a lint, key it to behavior where you can; also probe plausible bypasses and correct alternatives.
 
 # Workflow
 * **Dev environments.** Use the project's Nix dev shell when one exists; add one only when setting up a project or when missing tools require it.
@@ -42,7 +42,7 @@
 
 If no agent started you and you delegate:
 
-* Brief fully: how to verify, what is known and the open questions. For a long job, write the literal `agent-wait` steps. When the work adds or changes a test or rule, list the project's own solutions that must still pass.
+* Brief fully: how to verify, what is known and the open questions. For a long job, write the literal `agent-wait` steps. When the work adds or changes a test, check or rule, list the project's own solutions that must still pass.
 * Workers sign commits with their own model's trailer, never yours.
 * Start implementers and gates yourself. Never brief a worker to start them.
 * Run at most four Opus children, four Astra children and one Neon child at once. Cheap models may fan out, though a single deterministic script beats fanning out subagents for mechanical work.

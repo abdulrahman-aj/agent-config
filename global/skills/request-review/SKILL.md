@@ -7,8 +7,8 @@ description: Brief a reviewer and act on its findings. Load before you ask for a
 
 Tell the reviewer to load `review`, and give it:
 
-* **Revision.** Commit first and name the commit, so the reviewer reads a fixed revision,
-  not half-applied fixes.
+* **Revision.** Commit first, confirm checks ran on that commit and name it, so the
+  reviewer reads a fixed, verified revision rather than half-applied fixes.
 * **Spec.** Task requirements, project rules and the work's claims, so the work can't
   narrow its own spec. For rules or structure, ask where each line belongs as well as what
   it means.
