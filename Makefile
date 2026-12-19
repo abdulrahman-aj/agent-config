@@ -29,6 +29,7 @@ test: check-prereqs
 	@python3 tests/test-agent-wait.py
 	@python3 tests/test-ai-usage.py
 	@python3 tests/test-study-book.py
+	@python3 tests/test-t3-insights.py
 
 uninstall:
 	@if [ -d home ] && [ -d "$(TARGET)" ]; then $(STOW) $(STOW_FLAGS) -D home; fi
