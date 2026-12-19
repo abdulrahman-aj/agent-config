@@ -46,19 +46,20 @@ this one.
   `git -C <this skill's dir> rev-parse --show-prefix`, then build
   `https://raw.githubusercontent.com/<owner>/<repo>/<sha>/<prefix>extract.py`. Confirm
   `git -C <this skill's dir> branch -r --contains <sha>` shows an `origin` branch first. If the skill is
-  not at a pushed public GitHub commit (for example, unpushed commits, a private repo, or a non-GitHub
-  remote), check whether the linked machine already has `t3-insights/extract.py` installed in its skill
-  directory and run that local path instead; if neither is available, skip the linked machine and tell
-  the user why (for example, to push the commit or install the skill there).
+  not at a pushed public GitHub commit, fall back to an installed copy on the linked machine. If that
+  machine has none either, skip it and tell the user why (for example, push the commit or install the
+  skill there).
 * **Child brief.** Tell the child to run this exact command when using a pinned URL and reply with its
   stdout verbatim in one fenced `json` block, or with the error, without filtering, summarizing or judging
   it:
   `script=$(curl -fsSL <url>) && python3 -c "$script" --since <start> --until <end> --max-chars 60000`.
-  When running an installed copy on the linked machine, use
-  `python3 <remote extract.py> --since <start> --until <end> --max-chars 60000` with the same relay rule.
-  A failed download stops the command and leaves nothing on disk. `--max-chars` makes the extractor trim
-  its own output (oldest records first, counted under `machine.trimmed`) so the child can relay it whole.
-  Save each reply to `<run dir>/<label>.json`.
+  When falling back to an installed copy, tell the child to locate `t3-insights/extract.py` under its
+  harness skill directories (such as `~/.agents/skills`, `~/.claude/skills`, `~/.config/opencode/skills`
+  or `~/.gemini/config/skills`) and run
+  `python3 <path> --since <start> --until <end> --max-chars 60000` with the same relay rule, or report
+  that it is missing. A failed download stops the command and leaves nothing on disk. `--max-chars` makes
+  the extractor trim its own output (oldest records first, counted under `machine.trimmed`) so the child
+  can relay it whole. Save each reply to `<run dir>/<label>.json`.
 * **Schema errors.** The extractor exits non-zero with `unsupported T3 schema` when T3's database changed.
   Report it for that machine and carry on with the others; fixing `extract.py` is a separate task.
 
@@ -120,9 +121,10 @@ Pick the fix at the highest level that works:
 
 Deleting a stale, redundant or no-op rule is a valid proposal and often the best one. When a finding
 needs a deeper single-repo refactor or prose audit than one small PR should cover, propose running a
-dedicated skill in that repo instead of patching around it. For example, recommend `/correct` for a
-repeated mistake class or `/no-prose` for bloated or ignored instruction files, with the evidence
-attached, and let the user run it there rather than executing it from `t3-insights`.
+matching installed skill in that repo instead of patching around it. For example, when installed,
+recommend `/correct` for a repeated mistake class or `/no-prose` for bloated or ignored instruction
+files, with the evidence attached, and let the user run it there rather than executing it from
+`t3-insights`.
 
 ## 6. Report
 
@@ -136,18 +138,20 @@ In chat, give at most five proposals, strongest first. Each gets:
 
 Then add at most three lines of stats worth knowing, the machines skipped and why, and how many
 candidates went to *watching*. Ask one picker question per proposal: **apply**, **watch** or **reject**
-(omit **apply** for a follow-up skill recommendation, since the user runs it in that repo).
+for a direct fix, and **accept**, **watch** or **reject** for a follow-up skill recommendation.
 
 ## 7. Apply and record
 
 * **Ledger.** Update `~/.local/share/t3-insights/ledger.md`: put rejected proposals under `## Rejected`,
-  and proposals the user chose to watch plus single sightings under `## Watching`. Give each entry a
-  one-line summary, thread links and the dates it was seen. Propose a watching entry again once it has new
-  evidence and meets step 5. Applied findings need no entry, since the PR records them.
+  proposals the user chose to watch plus single sightings under `## Watching`, and accepted follow-up
+  skill recommendations under `## Handed off`. Give each entry a one-line summary, target repo (for
+  handed-off items), thread links and the dates it was seen. Propose a watching entry again once it has
+  new evidence and meets step 5; skip a handed-off entry unless the same friction still recurs in a later
+  window. Applied direct fixes need no entry, since the PR records them.
 * **PRs.** Group applied direct-fix proposals by repo. For each repo, start from a fresh worktree off its
   default branch on GitHub (clone it if there is no local checkout), make the edits, run that repo's test
-  gate, get a review per your global review rules before opening the PR, and open and link one PR per repo.
-  Leave follow-up skill recommendations for the user to run in their target repos.
+  gate, get a review per your global review rules (if any) before opening the PR, and open and link one
+  PR per repo. Leave accepted follow-up skill recommendations for the user to run in their target repos.
 * **Marker.** In `~/.local/share/t3-insights/last-run.json`, set the window's end for each machine whose
   digest you collected. Leave skipped machines' entries alone, so their next run covers the gap.
 
