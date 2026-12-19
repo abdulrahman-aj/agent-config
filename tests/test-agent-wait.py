@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 AGENT_WAIT = os.path.join(os.path.dirname(__file__), "..", "home", ".local", "bin", "agent-wait")
 EXITED, BAD_INPUT, STALLED, JOB_FAILED, STILL_RUNNING = 0, 2, 3, 4, 124
@@ -24,6 +25,23 @@ while time.monotonic() < end:
     print("progress", flush=True)
     time.sleep(0.2)
 """
+
+# Runs agent-wait with module constants overridden from a JSON object, so timeout
+# paths are exercised without waiting out the production values.
+PATCHED = """
+import json, sys, types
+m = types.ModuleType("agent_wait")
+m.__file__ = sys.argv[1]
+exec(compile(open(m.__file__).read(), m.__file__, "exec"), m.__dict__)
+m.__dict__.update(json.loads(sys.argv[2]))
+sys.exit(m.main(sys.argv[3:]))
+"""
+
+
+def agent_wait(overrides=None):
+    if overrides is None:
+        return [sys.executable, AGENT_WAIT]
+    return [sys.executable, "-c", PATCHED, AGENT_WAIT, json.dumps(overrides)]
 
 
 def has_systemd_user():
@@ -57,11 +75,11 @@ class AgentWaitTest(unittest.TestCase):
             job.wait()
         self.tmp.cleanup()
 
-    def run_aw(self, *args, cwd=None, env=None):
-        return subprocess.run([sys.executable, AGENT_WAIT, *args],
+    def run_aw(self, *args, cwd=None, env=None, overrides=None):
+        return subprocess.run([*agent_wait(overrides), *args],
                               cwd=cwd, env=env, capture_output=True, text=True, timeout=60)
 
-    def start_job(self, *command, log=None, cwd=None, env=None):
+    def start_job(self, *command, log=None, cwd=None, env=None, overrides=None):
         """Start a job from its own process group, then kill that group.
 
         Simulates harnesses that kill the calling shell's process group when a
@@ -69,7 +87,7 @@ class AgentWaitTest(unittest.TestCase):
         """
         target = self.log if log is None else log
         launcher = subprocess.Popen(
-            [sys.executable, AGENT_WAIT, "start", target, "--", *command],
+            [*agent_wait(overrides), "start", target, "--", *command],
             cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, start_new_session=True)
         out, err = launcher.communicate(timeout=30)
@@ -173,7 +191,9 @@ class AgentWaitTest(unittest.TestCase):
             f"open({pid_file!r}, 'w').write(str(p.pid))\n"
             "time.sleep(60)\n"
         )
-        log = self.start_job(sys.executable, "-c", spawner)
+        # The descendant ignores SIGTERM, so stop waits out the scope's stop
+        # timeout before SIGKILL; shorten it from 5s to 1s.
+        log = self.start_job(sys.executable, "-c", spawner, overrides={"STOP_TIMEOUT": 1.0})
         deadline = time.monotonic() + 10
         while not os.path.exists(pid_file) and time.monotonic() < deadline:
             time.sleep(0.05)
@@ -220,11 +240,13 @@ class AgentWaitTest(unittest.TestCase):
 
     def test_old_supervisor_on_deleted_files_does_not_clobber_new_job_record(self):
         log = self.start_job("sh", "-c", "sleep 2")
+        pid1 = self.read_job(log)["pid"]
         os.unlink(log)
         os.unlink(log + ".job")
         log2 = self.start_job("sleep", "60", log=log)
         pid2 = self.read_job(log2)["pid"]
-        time.sleep(3)
+        # Once job 1's supervisor is gone, any write it would make has happened.
+        self.wait_until_gone(pid1)
         self.assertEqual(self.read_job(log2)["pid"], pid2)
         self.assertEqual(self.run_aw("wait", log2, "--max-seconds", "1").returncode, STILL_RUNNING)
 
@@ -244,11 +266,12 @@ class AgentWaitTest(unittest.TestCase):
 
     def test_timed_out_start_never_runs_command(self):
         # Fake systemd-run: passes the scopes_work probe, then delays past the
-        # 10s start deadline (even in a detached helper holding fd 3) before
-        # attempting to run --supervise.
+        # start deadline (shortened from 10s to 1s) in a detached helper holding
+        # fd 3 before running --supervise, and records when that run ends.
         fake_bin = os.path.join(self.tmp.name, "fake-bin")
         os.mkdir(fake_bin)
         marker = os.path.join(self.tmp.name, "ran")
+        supervised = os.path.join(self.tmp.name, "supervised")
         shim = os.path.join(fake_bin, "systemd-run")
         with open(shim, "w") as f:
             f.write(
@@ -259,15 +282,19 @@ class AgentWaitTest(unittest.TestCase):
                 "  if [ \"$1\" = \"--\" ]; then shift; break; fi\n"
                 "  shift\n"
                 "done\n"
-                "(sleep 11; exec \"$@\") &\n"
-                "sleep 12\n"
+                f"(sleep 2; \"$@\"; touch {supervised!r}) &\n"
+                "sleep 3\n"
             )
         os.chmod(shim, 0o755)
         env = dict(os.environ, PATH=f"{fake_bin}:{os.environ.get('PATH', '')}")
-        res = self.run_aw("start", self.log, "--", "sh", "-c", f"touch {marker}", env=env)
+        res = self.run_aw("start", self.log, "--", "sh", "-c", f"touch {marker}", env=env,
+                          overrides={"START_TIMEOUT": 1.0})
         self.assertEqual(res.returncode, JOB_FAILED)
-        # Wait past the delayed child's 11s wake-up to prove it aborted on fd 3 EOF.
-        time.sleep(2.5)
+        # Wait for the delayed --supervise to finish to prove it aborted on fd 3 EOF.
+        deadline = time.monotonic() + 10
+        while not os.path.exists(supervised) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(os.path.exists(supervised), "delayed supervisor never ran")
         self.assertFalse(os.path.exists(marker))
         self.assertEqual(self.run_aw("wait", self.log).returncode, BAD_INPUT)
 
@@ -519,5 +546,37 @@ class AgentWaitTest(unittest.TestCase):
                 self.assertEqual(self.run_aw(*call).returncode, BAD_INPUT)
 
 
+def run_in_parallel():
+    """Run every test at once, each in its own process.
+
+    Most tests spend their time waiting on real jobs, so running them together
+    bounds the suite by its slowest test. Separate processes keep each test's
+    forks, fds, signals and preexec_fn calls away from the others' threads.
+    """
+    names = unittest.TestLoader().getTestCaseNames(AgentWaitTest)
+    script = os.path.abspath(__file__)
+
+    def run(name):
+        try:
+            res = subprocess.run([sys.executable, script, f"AgentWaitTest.{name}"],
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, text=True, timeout=120)
+            return name, res.returncode, res.stdout
+        except subprocess.TimeoutExpired as error:
+            return name, None, f"{error.output or ''}\ntimed out after {error.timeout}s"
+
+    started = time.monotonic()
+    with ThreadPoolExecutor(len(names)) as pool:
+        results = list(pool.map(run, names))
+    failed = [(name, output) for name, code, output in results if code != 0]
+    for name, output in failed:
+        print(f"{'=' * 70}\n{name}\n{output}", file=sys.stderr)
+    skipped = sum(1 for _, code, output in results if code == 0 and "skipped" in output)
+    print(f"Ran {len(results)} tests in {time.monotonic() - started:.1f}s, "
+          f"{len(failed)} failed, {skipped} skipped", file=sys.stderr)
+    return 1 if failed else 0
+
+
 if __name__ == "__main__":
-    unittest.main()
+    # Arguments (test names, -v) select the serial unittest runner.
+    sys.exit(run_in_parallel() if len(sys.argv) == 1 else unittest.main())
