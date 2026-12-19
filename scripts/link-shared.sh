@@ -185,7 +185,7 @@ simulate_stow() {  # $@ = stow command and flags
     local link rel
     local -a ignores=()
     for link in "${!pending[@]}"; do
-        rel="$(printf '%s' "${link#"$target"/}" | sed 's/[^[:alnum:]_\/-]/\\&/g')"
+        rel="$(printf '%s' "${link#"$target"/}" | sed 's|[^[:alnum:]_/-]|\\&|g')"
         ignores+=("--ignore=^$rel\$")
     done
     "$@" "${ignores[@]}" --simulate -R home

@@ -128,6 +128,11 @@ grep -qx 'user skill' "$target/.agents/skills/relocated/SKILL.md" || fail "user 
 [[ ! -L "$target/.agents/skills/relocated" ]] || fail "user dir replaced by link"
 rm -rf "$target/.agents/skills/relocated"
 
+# Stow's --ignore takes a regex, so check must escape a stowed name's
+# backslash too, or the name matches cli.json instead of itself.
+printf 'odd name\n' > "$checkout/home/.config/opencode/cli\x2ejson"
+deploy install
+
 # Moving the checkout then installing cleans stale links and relinks fresh.
 # Links another tool owns that reach the checkout only through one of ours
 # (as T3's provider links do via ~/.gemini/AGENTS.md) are not ours to remove.
