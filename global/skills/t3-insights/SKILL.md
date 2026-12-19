@@ -1,13 +1,13 @@
 ---
 name: t3-insights
-description: Mine the user's T3 thread history across this machine and linked machines for friction and unused capabilities, then propose up to five config fixes and land accepted ones as PRs. Use when the user asks for insights, a retro over their T3 history, or how to improve their agent setup.
+description: Mine the user's T3 thread history across this machine and linked machines for friction and unused capabilities, then propose up to five workflow, repo or config fixes and land accepted ones as PRs. Use when the user asks for insights, a retro over their T3 history, or how to improve their setup.
 ---
 
 # T3 insights
 
-Find the few changes to the user's agent config that would most improve their productivity, backed by
-evidence from their own T3 history. Fewer, stronger findings beat coverage, because a weak proposal costs
-attention and grows the rules the user has to maintain.
+Find the few changes across the user's repos, tools and agent config that would most improve their
+productivity, backed by evidence from their own T3 history. Fewer, stronger findings beat coverage,
+because a weak proposal costs attention and grows the rules the user has to maintain.
 
 You are the judge. Do every judgment yourself: what counts as a pattern, which fix fits, whether config
 already covers it, and what it pays. Delegates only gather evidence.
@@ -113,12 +113,16 @@ Keep a candidate only if all of these hold:
 
 Pick the fix at the highest level that works:
 
-1. A script or Makefile target, so the work stops being manual.
+1. Code, types, a script or a Makefile target, so the mistake is impossible or stops being manual.
 2. A check, test or hook that catches the mistake mechanically.
 3. A skill edit, so the guidance loads only where it applies.
 4. A global instruction line (`AGENTS.md` or `CLAUDE.md`), last, because it costs context in every session.
 
-Deleting a stale, redundant or no-op rule is a valid proposal and often the best one.
+Deleting a stale, redundant or no-op rule is a valid proposal and often the best one. When a finding
+needs a deeper single-repo refactor or prose audit than one small PR should cover, propose running a
+dedicated skill in that repo instead of patching around it. For example, recommend `/correct` for a
+repeated mistake class or `/no-prose` for bloated or ignored instruction files, with the evidence
+attached, and let the user run it there rather than executing it from `t3-insights`.
 
 ## 6. Report
 
@@ -126,11 +130,13 @@ In chat, give at most five proposals, strongest first. Each gets:
 
 * **Friction:** what keeps happening, in one sentence.
 * **Evidence:** two or more thread links, each with a short quote.
-* **Fix:** the repo, the file and the concrete change (or the script to add).
+* **Fix:** the repo, the file and the concrete change (or the script to add, or the follow-up skill and
+  target to run in that repo).
 * **Payoff:** what it saves: turns, corrections, failed runs or minutes.
 
 Then add at most three lines of stats worth knowing, the machines skipped and why, and how many
-candidates went to *watching*. Ask one picker question per proposal: **apply**, **watch** or **reject**.
+candidates went to *watching*. Ask one picker question per proposal: **apply**, **watch** or **reject**
+(omit **apply** for a follow-up skill recommendation, since the user runs it in that repo).
 
 ## 7. Apply and record
 
@@ -138,9 +144,10 @@ candidates went to *watching*. Ask one picker question per proposal: **apply**, 
   and proposals the user chose to watch plus single sightings under `## Watching`. Give each entry a
   one-line summary, thread links and the dates it was seen. Propose a watching entry again once it has new
   evidence and meets step 5. Applied findings need no entry, since the PR records them.
-* **PRs.** Group applied proposals by repo. For each repo, start from a fresh worktree off its default
-  branch on GitHub (clone it if there is no local checkout), make the edits, run that repo's test gate,
-  get a review per your global review rules before opening the PR, and open and link one PR per repo.
+* **PRs.** Group applied direct-fix proposals by repo. For each repo, start from a fresh worktree off its
+  default branch on GitHub (clone it if there is no local checkout), make the edits, run that repo's test
+  gate, get a review per your global review rules before opening the PR, and open and link one PR per repo.
+  Leave follow-up skill recommendations for the user to run in their target repos.
 * **Marker.** In `~/.local/share/t3-insights/last-run.json`, set the window's end for each machine whose
   digest you collected. Leave skipped machines' entries alone, so their next run covers the gap.
 
