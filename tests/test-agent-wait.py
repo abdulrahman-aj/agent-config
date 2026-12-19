@@ -4,7 +4,6 @@
 import contextlib
 import json
 import os
-import re
 import resource
 import shutil
 import signal
@@ -556,19 +555,63 @@ def flatten_ids(suite):
             yield f"{type(test).__name__}.{test._testMethodName}"
 
 
-def stop_leftover_jobs(directory):
-    """Stop jobs a worker started but never stopped, e.g. because it was killed."""
-    for parent, _, files in os.walk(directory):
-        for name in files:
-            if name.endswith(".job"):
-                log = os.path.join(parent, name.removesuffix(".job"))
-                subprocess.run([sys.executable, AGENT_WAIT, "stop", log],
-                               capture_output=True, timeout=30)
+def processes_with_tmpdir(tmpdir):
+    entry = b"TMPDIR=" + os.fsencode(tmpdir)
+    for name in os.listdir("/proc"):
+        if name.isdigit():
+            with contextlib.suppress(OSError), open(f"/proc/{name}/environ", "rb") as f:
+                if entry in f.read().split(b"\0"):
+                    yield int(name)
 
 
-def kill_worker(worker):
-    with contextlib.suppress(ProcessLookupError):
-        os.killpg(worker.pid, signal.SIGKILL)
+def kill_everything_under(tmpdir):
+    """SIGKILL the worker and every process it started, wherever it went.
+
+    Each process inherits the worker's unique TMPDIR in /proc/PID/environ, even
+    through setsid and systemd-run --scope, so this finds jobs whose record is
+    gone or tampered and launchers still starting. A transient scope ends once
+    its processes are gone. Only a matching process can start another, but a
+    scan can miss a child forked by a parent that exits mid-scan, so stop only
+    after two empty scans in a row.
+    """
+    empty = 0
+    for _ in range(100):
+        pids = list(processes_with_tmpdir(tmpdir))
+        for pid in pids:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+        empty = 0 if pids else empty + 1
+        if empty == 2:
+            return
+        time.sleep(0.1)
+
+
+def stop_scopes_under(root, settle):
+    """Stop scopes whose systemd-run was killed while registering them.
+
+    Such a scope can stay active with no tasks, so killing processes never
+    ends it. systemd-run names its command line, which holds a log path under
+    root, in the unit description. A launcher killed mid-start may register
+    its scope a moment later, so an unclean run checks again after a pause.
+    """
+    for attempt in range(2 if settle else 1):
+        if attempt:
+            time.sleep(0.3)
+        res = subprocess.run(["systemctl", "--user", "list-units", "--type=scope", "--plain",
+                              "--no-legend", "--full", "agent-wait-*"],
+                             capture_output=True, text=True, timeout=30)
+        units = [line.split()[0] for line in res.stdout.splitlines() if root + "/" in line]
+        if units:
+            subprocess.run(["systemctl", "--user", "stop", *units], capture_output=True, timeout=30)
+
+
+def run_one(test_id, result_path):
+    """Run one test and write its outcome as JSON for the parallel runner."""
+    result = unittest.TextTestRunner(verbosity=2).run(
+        unittest.defaultTestLoader.loadTestsFromName(test_id, sys.modules[__name__]))
+    with open(result_path, "w") as f:
+        json.dump({"ok": result.wasSuccessful(), "skipped": len(result.skipped)}, f)
+    return 0 if result.wasSuccessful() else 1
 
 
 def run_in_parallel():
@@ -577,8 +620,8 @@ def run_in_parallel():
     Most tests spend their time waiting on real jobs, so running them together
     bounds the suite by its slowest test. Separate processes keep each test's
     forks, fds, signals and preexec_fn calls away from the others' threads.
-    Each worker gets its own TMPDIR, where every test keeps its logs, so jobs
-    left by a killed, timed-out or interrupted worker can be found and stopped.
+    Workers write output to a file rather than a pipe, because a detached job
+    that inherits a pipe would hold it open after the worker dies.
     """
     ids = list(flatten_ids(unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])))
     script = os.path.abspath(__file__)
@@ -587,59 +630,70 @@ def run_in_parallel():
 
     def run(test_id, root):
         tmp = tempfile.mkdtemp(dir=root)
+        output, result_path = os.path.join(tmp, "output"), os.path.join(tmp, "result.json")
         try:
-            with lock:
+            with lock, open(output, "w") as out:
                 if stopping.is_set():
-                    return test_id, None, "", "not run: interrupted"
-                # A session of its own, so killing the worker's group also kills
-                # the test's plain child processes.
+                    return test_id, False, 0, "not run: interrupted"
+                # A session of its own, so a terminal's Ctrl-C reaches only the
+                # runner, which then kills and sweeps every worker.
                 worker = subprocess.Popen(
-                    [sys.executable, script, test_id], env=dict(os.environ, TMPDIR=tmp),
-                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                    text=True, start_new_session=True)
+                    [sys.executable, script, "--run-one", test_id, result_path],
+                    env=dict(os.environ, TMPDIR=tmp), stdin=subprocess.DEVNULL,
+                    stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
                 workers.append(worker)
+            note = ""
             try:
-                out, err = worker.communicate(timeout=timeout)
+                worker.wait(timeout)
             except subprocess.TimeoutExpired:
-                kill_worker(worker)
-                out, err = worker.communicate()
-                err += f"\ntimed out after {timeout}s"
-            return test_id, worker.returncode, out, err
+                note = f"\ntimed out after {timeout}s"
         finally:
-            stop_leftover_jobs(tmp)
+            kill_everything_under(tmp)
+        worker.wait()
+        try:
+            with open(result_path) as f:
+                result = json.load(f)
+        except (OSError, ValueError):
+            result = {"ok": False, "skipped": 0}
+        with open(output, errors="replace") as f:
+            text = f.read() + note
+        return test_id, worker.returncode == 0 and result["ok"], result["skipped"], text
 
     def interrupt(*_):
         raise KeyboardInterrupt
 
     signal.signal(signal.SIGTERM, interrupt)
-    started = time.monotonic()
-    # The pool exits first, after every worker has finished and been swept.
-    with tempfile.TemporaryDirectory() as root, ThreadPoolExecutor(len(ids)) as pool:
-        futures = [pool.submit(run, test_id, root) for test_id in ids]
+    started, results = time.monotonic(), None
+    with tempfile.TemporaryDirectory() as root:
         try:
-            results = [future.result() for future in futures]
-        except BaseException:
-            with lock:
-                stopping.set()
-                for worker in workers:
-                    if worker.poll() is None:
-                        kill_worker(worker)
-            raise
+            # The pool exits after every worker has finished and been swept.
+            with ThreadPoolExecutor(len(ids)) as pool:
+                futures = [pool.submit(run, test_id, root) for test_id in ids]
+                try:
+                    results = [future.result() for future in futures]
+                except BaseException:
+                    # Let the sweep finish rather than be cut short by a second signal.
+                    signal.signal(signal.SIGINT, signal.SIG_IGN)
+                    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+                    with lock:
+                        stopping.set()
+                        for worker in workers:
+                            worker.kill()
+                    raise
+        finally:
+            # Only a killed worker can leave a launcher mid-start.
+            stop_scopes_under(root, settle=results is None or not all(r[1] for r in results))
 
-    failed, skipped = [], 0
-    for test_id, code, out, err in results:
-        # unittest's summary is the last stderr line: "OK" or "OK (skipped=N)".
-        summary = re.fullmatch(r"OK(?: \(skipped=(\d+)\))?", err.rstrip().rpartition("\n")[2])
-        if code == 0 and summary:
-            skipped += int(summary[1] or 0)
-        else:
-            failed.append(test_id)
-            print(f"{'=' * 70}\n{test_id}\n{out}{err}", file=sys.stderr)
-    print(f"Ran {len(results)} tests in {time.monotonic() - started:.1f}s, "
-          f"{len(failed)} failed, {skipped} skipped", file=sys.stderr)
+    failed = [(test_id, text) for test_id, ok, _, text in results if not ok]
+    for test_id, text in failed:
+        print(f"{'=' * 70}\n{test_id}\n{text}", file=sys.stderr)
+    print(f"Ran {len(results)} tests in {time.monotonic() - started:.1f}s, {len(failed)} failed, "
+          f"{sum(skipped for _, _, skipped, _ in results)} skipped", file=sys.stderr)
     return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    # Arguments (test names, -v) select the serial unittest runner.
+    if sys.argv[1:2] == ["--run-one"]:
+        sys.exit(run_one(*sys.argv[2:4]))
+    # Other arguments (test names, -v) select the serial unittest runner.
     sys.exit(run_in_parallel() if len(sys.argv) == 1 else unittest.main())
