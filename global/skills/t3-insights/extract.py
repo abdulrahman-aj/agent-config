@@ -118,7 +118,7 @@ def skills_loaded(kind, tool, data):
             return []
         found = []
         # Join shell line continuations before splitting on unescaped newlines.
-        for segment in SHELL_SEP.split(re.sub(r'\\\r?\n', ' ', data)):
+        for segment in SHELL_SEP.split(re.sub(r'\\\r?\n', '', data)):
             if READ_SEG.search(segment):
                 found.extend(SKILL_FILE.findall(segment))
         return list(dict.fromkeys(found))
