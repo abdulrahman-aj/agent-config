@@ -22,12 +22,7 @@
 * **File locations.** Never put logs, evidence, dumps or scratch files at the top level of `~`. Put logs and evidence under the worktree's `out/`, reusable data under `~/.local/share/<project>/`, caches under `~/.cache/<project>/`, and scratch in `/tmp` or the session scratchpad. Delete scratch when done.
 * **Bug discipline.** Fix the root cause, not the symptom. When two fixes sharing one assumption fail the same gate, stop fixing, write that assumption down and test it directly before the next attempt. Add a regression test when the bug could plausibly recur.
 * **Porting.** Document omissions and divergences in the target repository.
-* **Review.** Before the user sees work, a model from a family other than the author's reviews it (the Family column in Model selection):
-  * **Claude work.** Astra reviews it.
-  * **Astra's work.** Opus reviews it.
-  * **Neon's or other work.** Astra or Opus, whichever has quota, reviews it.
-
-  Neon doesn't do routine reviews, so if no eligible reviewer has quota, schedule a wake for the earliest reset. Check YAGNI first.
+* **Review.** Before the user sees committed or delivered work (not a trivial answer), have a model from another family review it. Load `request-review` to pick the reviewer and brief it.
 * **PRs only.** Land work through PRs. Never push to main or rewrite history.
 * **Merges.** Ask to merge separately, after the user sees the final diff, unless the project grants merge authority.
 * **Public repos.** Never name or quote the owner's private projects, machines or identities in them. Crediting upstream authors and licenses is fine.
@@ -53,7 +48,7 @@ If no agent started you and you delegate:
   * After a quota failure, T3 usually resumes the child itself once the reset passes, with a run that says "Continue where you left off". Resume it yourself (`t3_thread_send`) only if, a few minutes after the reset, `task_status` and `t3_thread_list` show no run started since the failure. Otherwise your message is a second "continue". If the failure reported no reset time, T3 won't resume the child, so resume it yourself once the quota is back.
   * Use `mode: "auto"` by default (so corrections steer a running turn), and `mode: "queue"` for a separate next task.
   * Clear stale queued sends with `t3_queue`, not `task_cancel`, which stops the child's current work and its delegates even when the task ID you pass already finished.
-* While work remains, run independent work beside a blocked stream. End a turn only with a tracked child running, a wake scheduled for a quota reset, a picker question open or the task done.
+* While work remains, run independent work beside a blocked stream. End a turn only with a tracked child running, a picker question open, the task done or a wake scheduled for a quota reset. Schedule a reset wake only when no provider with headroom can take the queued useful work.
 
 ## Delegated work
 
@@ -72,18 +67,19 @@ Use only the listed models. Pick by quota headroom and fit. Either workhorse can
 |---|---|---|---|---|---|
 | Astra 6.3 | GPT | `gpt-6.3-astra` (Codex) | `high` | Default workhorse | plentiful |
 | Opus 5.5 | Claude | `claude-opus-5-5` (Claude Code) | `high` | Alternative workhorse for independent judgment. Prefer for standalone prose and matters of taste. | plentiful |
-| Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | High-leverage roles only: direction, optimization escalation and owning `agent-config` (below) | scarce |
+| Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | High-leverage roles only: direction and optimization escalation (below) | scarce |
 | Muse Ember 1.1 | Muse | `opencode-go/muse-ember-1.1` (OpenCode) | `xhigh` | Swarms: many narrow checks in parallel, and blind reads. Leads only | cheap |
 | GLM 5.3 Flash | GLM | `opencode-go/glm-5.3-flash` (OpenCode) | `high` | Second swarm model, for independent reads beside Muse | cheap |
 | Haiku 5.5 | Claude | `claude-haiku-5-5` (Claude Code) | `medium` | Research, scoped tasks, and swarms when OpenCode is out | cheap |
 
-Neon's three roles:
+Neon's roles:
 
 * **Direction.** The lead drafts or frames the options first. Call Neon when the user asks, or before locking in work costly to redo across a project or document (architecture, top-level structure, real alternatives or a cold read).
 * **Optimization escalation.** Escalate when Opus and Astra stall on a measurable target (about two rounds without gain), whether on performance or when tuning prompts, rules and skills.
-* **Owning `agent-config`.** Neon writes or redesigns substantive changes (a new or reworded rule, a restructured skill). The lead makes small mechanical edits (a path, a typo, a model id), and Neon reviews one as well only when it changes how a rule reads.
 
 Before starting work on a scarce model, run `ai-usage --table <provider>` (claude, codex, opencode-go or antigravity) to see its quota: percent used and reset time per window.
+
+Headroom left in a window at its reset is lost. Unless the user set a cap, spend expiring headroom on queued useful work before pausing.
 
 Never mention quota, cost or time pressure to a child, because it makes the child cut checks. Plan around quota yourself: order the work, and ask for findings to be written down as they're confirmed.
 

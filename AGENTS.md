@@ -21,6 +21,8 @@ Placement rule: 1:1 files live under `home/`, and 1:N links go in the link scrip
 - Deployed links point into the checkout `make` ran from (`~/agent-config`), so
   edits there are live. Edit in a git worktree when a change shouldn't go live yet.
 - Land via PRs; commit only when asked.
+- After a merge, pull `main` in the deployed checkout and run `make`, locally and on
+  every reachable linked machine that has a checkout.
 
 ## Editing rules and skills
 
@@ -30,3 +32,7 @@ Placement rule: 1:1 files live under `home/`, and 1:N links go in the link scrip
   `global/AGENTS.md` for every task, a skill for its task, this file for this repo.
 - Before compressing reviewed text, list each clause and the case it covers. Keep every
   case.
+- Beyond its global roles, Neon owns this repo's substantive changes: it writes or
+  redesigns a new or reworded rule or a restructured skill. The lead makes small
+  mechanical edits (a path, a typo, a model id), and Neon reviews one as well only when it
+  changes how a rule reads.
