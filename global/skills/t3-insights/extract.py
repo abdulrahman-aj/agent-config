@@ -39,7 +39,7 @@ REQUIRED_JSON = [
     ('orchestration_v2_projection_messages', 'created_at', None, '$.text', True),
     ('orchestration_v2_projection_messages', 'created_at', "role = 'user'", '$.createdBy', False),
     ('orchestration_v2_projection_threads', None, None, '$.lineage', False),
-    ('orchestration_v2_projection_runs', 'requested_at', None, '$.modelSelection', True),
+    ('orchestration_v2_projection_runs', 'requested_at', None, '$.modelSelection.model', True),
     ('orchestration_v2_projection_turn_items', 'updated_at', "type = 'dynamic_tool'", '$.toolName', True),
 ]
 
@@ -117,7 +117,8 @@ def skills_loaded(kind, tool, data):
         if not isinstance(data, str):
             return []
         found = []
-        for segment in SHELL_SEP.split(data):
+        # Join shell line continuations before splitting on unescaped newlines.
+        for segment in SHELL_SEP.split(re.sub(r'\\\r?\n', ' ', data)):
             if READ_SEG.search(segment):
                 found.extend(SKILL_FILE.findall(segment))
         return list(dict.fromkeys(found))

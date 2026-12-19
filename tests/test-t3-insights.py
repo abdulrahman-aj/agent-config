@@ -122,6 +122,7 @@ class Extract(unittest.TestCase):
         self.fx.thread('codex-run')
         self.fx.thread('multi-read')
         self.fx.thread('chained-read')
+        self.fx.thread('continued-read')
         self.fx.thread('t3-insights: gather worker-a')
         self.fx.thread('other')
         # Loaded before the window opens; the thread keeps running into it.
@@ -133,15 +134,17 @@ class Extract(unittest.TestCase):
                      {'input': 'cat ~/.agents/skills/t3-insights/SKILL.md ~/.agents/skills/prose/SKILL.md'})
         self.fx.item('chained-read', 'command_execution',
                      {'input': 'cat ~/.agents/skills/prose/SKILL.md && cat ~/.agents/skills/t3-insights/SKILL.md'})
+        self.fx.item('continued-read', 'command_execution',
+                     {'input': 'cat ~/.agents/skills/review/SKILL.md \\\n  ~/.agents/skills/t3-insights/SKILL.md'})
         threads = ('insights', 'child', 'grandchild', 'codex-run', 'multi-read', 'chained-read',
-                   't3-insights: gather worker-a', 'other')
+                   'continued-read', 't3-insights: gather worker-a', 'other')
         for thread_id in threads:
             self.fx.message(thread_id, 'user', thread_id, createdBy='user')
             self.fx.run(thread_id, 'failed')
         _, digest = self.extract()
         self.assertEqual([m['text'] for m in digest['human_messages']], ['other'])
         self.assertEqual([f['thread'] for f in digest['failures']], ['other'])
-        self.assertEqual(digest['machine']['excluded_threads'], 7)
+        self.assertEqual(digest['machine']['excluded_threads'], 8)
 
     def test_counts_skill_loads_and_delegations_across_harnesses(self):
         self.fx.thread('t')
@@ -208,6 +211,16 @@ class Extract(unittest.TestCase):
         result, _ = self.extract()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('$.text', result.stderr)
+
+    def test_fails_loudly_on_nested_model_schema_drift(self):
+        self.fx.thread('t')
+        self.fx.db.execute(
+            'INSERT INTO orchestration_v2_projection_runs VALUES (?, ?, ?, ?, ?, ?)',
+            ('r1', 't', 'prov', 'completed', IN, json.dumps({'modelSelection': {'modelId': 'm'}})),
+        )
+        result, _ = self.extract()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('$.modelSelection.model', result.stderr)
 
 
 if __name__ == '__main__':
