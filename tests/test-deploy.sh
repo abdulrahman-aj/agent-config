@@ -129,6 +129,13 @@ grep -qx 'user skill' "$target/.agents/skills/relocated/SKILL.md" || fail "user 
 rm -rf "$target/.agents/skills/relocated"
 
 # Moving the checkout then installing cleans stale links and relinks fresh.
+# Links another tool owns that reach the checkout only through one of ours
+# (as T3's provider links do via ~/.gemini/AGENTS.md) are not ours to remove.
+# The .agents one is swept before the link it passes through is gone.
+mkdir -p "$target/.t3/provider" "$target/.agents/provider"
+ln -s "$target/.gemini/AGENTS.md" "$target/.t3/provider/absolute.md"
+ln -s ../../.gemini/AGENTS.md "$target/.t3/provider/relative.md"
+ln -s ../../.gemini/AGENTS.md "$target/.agents/provider/relative.md"
 mv "$checkout" "$scratch/moved checkout"
 checkout="$scratch/moved checkout"
 deploy install
@@ -143,13 +150,39 @@ done
     || fail "stowed config not relinked after move"
 [[ -z "$(find "$target/.agents" "$target/.claude" "$target/.codex" "$target/.config" -xtype l 2>/dev/null)" ]] \
     || fail "dangling links remain after move"
+[[ "$(readlink "$target/.t3/provider/absolute.md")" == "$target/.gemini/AGENTS.md" \
+    && "$(readlink "$target/.t3/provider/relative.md")" == ../../.gemini/AGENTS.md \
+    && "$(readlink "$target/.agents/provider/relative.md")" == ../../.gemini/AGENTS.md ]] \
+    || fail "relocation removed a third-party link"
+grep -qx 'updated instructions' "$target/.agents/provider/relative.md" \
+    || fail "third-party link does not reach the moved checkout"
 
-# `check` reports stale links without touching them; install applies the fix.
+# `check` passes on a moved checkout and reports stale links without touching
+# them; install applies the fix.
 mv "$checkout" "$scratch/moved checkout 2"
 checkout="$scratch/moved checkout 2"
-out="$(make -s -C "$checkout" check TARGET="$target" 2>&1 || true)"
+links() { find "$target" -type l -printf '%p -> %l\n' | sort; }
+before="$(links)"
+out="$(make -s -C "$checkout" check TARGET="$target" 2>&1)" \
+    || fail "check failed on a moved checkout: $out"
 grep -q "would remove stale link" <<<"$out" || fail "check did not report stale links"
 grep -q "run 'make install' to apply" <<<"$out" || fail "check gave no install hint"
+! grep -q "/provider/" <<<"$out" || fail "check would remove a third-party link"
+[[ "$(links)" == "$before" ]] || fail "check changed the target"
+# Real conflicts still fail it: a file on a fan-out path, a foreign link on a stowed one.
+rm "$target/.codex/AGENTS.md"
+printf 'user instructions\n' > "$target/.codex/AGENTS.md"
+if deploy check 2>/dev/null; then
+    fail "check on a moved checkout missed conflicting instructions"
+fi
+rm "$target/.codex/AGENTS.md"
+deploy check
+rm "$target/.config/opencode/cli.json"
+ln -s "$scratch/omarchy" "$target/.config/opencode/cli.json"
+if deploy check 2>/dev/null; then
+    fail "check on a moved checkout missed a conflicting stowed path"
+fi
+rm "$target/.config/opencode/cli.json"
 deploy install
 
 # Losing the checkout entirely then re-cloning elsewhere still installs cleanly.
