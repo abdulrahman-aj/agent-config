@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Behavior tests for home/.local/bin/agent-wait: real processes, exit codes only."""
 
+import contextlib
 import json
 import os
+import re
 import resource
 import shutil
 import signal
@@ -546,32 +548,93 @@ class AgentWaitTest(unittest.TestCase):
                 self.assertEqual(self.run_aw(*call).returncode, BAD_INPUT)
 
 
+def flatten_ids(suite):
+    for test in suite:
+        if isinstance(test, unittest.TestSuite):
+            yield from flatten_ids(test)
+        else:
+            yield f"{type(test).__name__}.{test._testMethodName}"
+
+
+def stop_leftover_jobs(directory):
+    """Stop jobs a worker started but never stopped, e.g. because it was killed."""
+    for parent, _, files in os.walk(directory):
+        for name in files:
+            if name.endswith(".job"):
+                log = os.path.join(parent, name.removesuffix(".job"))
+                subprocess.run([sys.executable, AGENT_WAIT, "stop", log],
+                               capture_output=True, timeout=30)
+
+
+def kill_worker(worker):
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(worker.pid, signal.SIGKILL)
+
+
 def run_in_parallel():
     """Run every test at once, each in its own process.
 
     Most tests spend their time waiting on real jobs, so running them together
     bounds the suite by its slowest test. Separate processes keep each test's
     forks, fds, signals and preexec_fn calls away from the others' threads.
+    Each worker gets its own TMPDIR, where every test keeps its logs, so jobs
+    left by a killed, timed-out or interrupted worker can be found and stopped.
     """
-    names = unittest.TestLoader().getTestCaseNames(AgentWaitTest)
+    ids = list(flatten_ids(unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])))
     script = os.path.abspath(__file__)
+    lock, workers, stopping = threading.Lock(), [], threading.Event()
+    timeout = 120
 
-    def run(name):
+    def run(test_id, root):
+        tmp = tempfile.mkdtemp(dir=root)
         try:
-            res = subprocess.run([sys.executable, script, f"AgentWaitTest.{name}"],
-                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                 stderr=subprocess.STDOUT, text=True, timeout=120)
-            return name, res.returncode, res.stdout
-        except subprocess.TimeoutExpired as error:
-            return name, None, f"{error.output or ''}\ntimed out after {error.timeout}s"
+            with lock:
+                if stopping.is_set():
+                    return test_id, None, "", "not run: interrupted"
+                # A session of its own, so killing the worker's group also kills
+                # the test's plain child processes.
+                worker = subprocess.Popen(
+                    [sys.executable, script, test_id], env=dict(os.environ, TMPDIR=tmp),
+                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    text=True, start_new_session=True)
+                workers.append(worker)
+            try:
+                out, err = worker.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                kill_worker(worker)
+                out, err = worker.communicate()
+                err += f"\ntimed out after {timeout}s"
+            return test_id, worker.returncode, out, err
+        finally:
+            stop_leftover_jobs(tmp)
 
+    def interrupt(*_):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, interrupt)
     started = time.monotonic()
-    with ThreadPoolExecutor(len(names)) as pool:
-        results = list(pool.map(run, names))
-    failed = [(name, output) for name, code, output in results if code != 0]
-    for name, output in failed:
-        print(f"{'=' * 70}\n{name}\n{output}", file=sys.stderr)
-    skipped = sum(1 for _, code, output in results if code == 0 and "skipped" in output)
+    # The pool exits first, after every worker has finished and been swept.
+    with tempfile.TemporaryDirectory() as root, ThreadPoolExecutor(len(ids)) as pool:
+        futures = [pool.submit(run, test_id, root) for test_id in ids]
+        try:
+            results = [future.result() for future in futures]
+        except BaseException:
+            with lock:
+                stopping.set()
+                for worker in workers:
+                    if worker.poll() is None:
+                        kill_worker(worker)
+            raise
+
+    failed, skipped = [], 0
+    for test_id, code, out, err in results:
+        # unittest's summary is the last stderr line: "OK" or "OK (skipped=N)".
+        summary = re.fullmatch(r"OK(?: \(skipped=(\d+)\))?", err.rstrip().rpartition("\n")[2])
+        if code == 0 and summary:
+            skipped += int(summary[1] or 0)
+        else:
+            failed.append(test_id)
+            print(f"{'=' * 70}\n{test_id}\n{out}{err}", file=sys.stderr)
     print(f"Ran {len(results)} tests in {time.monotonic() - started:.1f}s, "
           f"{len(failed)} failed, {skipped} skipped", file=sys.stderr)
     return 1 if failed else 0
