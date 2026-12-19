@@ -594,6 +594,8 @@ def stop_scopes_under(root, settle):
     root, in the unit description. A launcher killed mid-start may register
     its scope a moment later, so an unclean run checks again after a pause.
     """
+    if not shutil.which("systemctl"):
+        return
     for attempt in range(2 if settle else 1):
         if attempt:
             time.sleep(0.3)
