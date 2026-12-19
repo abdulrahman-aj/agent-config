@@ -139,7 +139,8 @@ files, with the evidence attached, and let the user run it there rather than exe
 Write the report as one self-contained HTML page at `<run dir>/retro.html` instead of a long chat
 message. Use inline CSS and inline SVG or CSS bars for charts, with no external scripts, stylesheets or
 fonts, so the page renders offline. Follow the reader's light or dark setting with
-`prefers-color-scheme`. The page has these sections, in order:
+`prefers-color-scheme`. The page's stats and charts replace a stats summary in chat. The page has these
+sections, in order:
 
 1. **Summary.** The main outcome, key stats (window, machines, threads, runs) and a bar chart of runs
    by model.
@@ -151,15 +152,19 @@ fonts, so the page renders offline. Follow the reader's light or dark setting wi
    * **Payoff:** what it saves: turns, corrections, failed runs or minutes.
 3. **What went well and what went badly.** A few lines each.
 4. **Breakdowns.** Charts of runs by machine, delegations by role and model, why runs ended early, and
-   messages by project and thread.
-5. **Watching and coverage.** A table of the candidates that went to *watching*, then the machines
-   covered and the machines skipped, with why.
+   messages by project and thread. The extractor computes `stats` before `--max-chars` trims records,
+   so a chart built from `human_messages`, `failures` or `threads` can miss older records. When a
+   machine's `machine.trimmed` counts dropped records, label each chart built from those records as
+   partial and give the dropped counts. Also say that its thread counts cover only the threads left in
+   the digest, not every active thread.
+5. **Watching and coverage.** A table of the candidates that went to *watching*, with their count in
+   the heading, then the machines covered and the machines skipped, with why.
 
 In T3, show the page to the user with `html_preview` and then `html_render`. Outside T3, link the saved
-file. Keep the chat message short: one line that points to the report, plus each proposal's thread
-links when they help, because the rendered page cannot open them. Then ask one picker question per
-proposal: **apply**, **watch** or **reject** for a direct fix, and **accept**, **watch** or **reject**
-for a follow-up skill recommendation.
+file. Keep the chat message short: one line that points to the report and says how many candidates went
+to *watching*. Then list each proposal with two or more clickable thread links, because the rendered
+page cannot open them. Then ask one picker question per proposal: **apply**, **watch** or **reject** for
+a direct fix, and **accept**, **watch** or **reject** for a follow-up skill recommendation.
 
 ## 7. Apply and record
 
