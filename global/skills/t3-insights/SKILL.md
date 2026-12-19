@@ -20,7 +20,8 @@ run** (offer it only when the marker exists). For since last run, each machine s
 or 7 days back if it has none.
 
 Fix the window's end once as the current UTC ISO timestamp and pass it as `--until` to every extractor,
-so all machines cover the same window.
+so all machines cover the same window. Write it in the form the extractor echoes back
+(`YYYY-MM-DDTHH:MM:SS.mmmZ`), so step 2 can compare it exactly.
 
 ## 2. Collect
 
@@ -60,6 +61,13 @@ this one.
   that it is missing. A failed download stops the command and leaves nothing on disk. `--max-chars` makes
   the extractor trim its own output (oldest records first, counted under `machine.trimmed`) so the child
   can relay it whole. Save each reply to `<run dir>/<label>.json`.
+* **Verify relayed digests.** A low-cost child can invent a plausible digest without running the
+  extractor, so check each reply before you trust it. Its `machine.environment_id` must match the
+  machine's id from `t3_environment_links`, and its `machine.until` must match the `--until` you passed
+  exactly. If either differs or the digest looks synthetic or inconsistent, read the child's thread with
+  `t3_thread_read` to confirm it ran `extract.py`. That read also makes a quick spot check when nothing
+  looks wrong. If the child made up its output, retry on another low-cost model (from a different
+  provider if one is available), or skip the machine and say why in the report.
 * **Schema errors.** The extractor exits non-zero with `unsupported T3 schema` when T3's database changed.
   Report it for that machine and carry on with the others; fixing `extract.py` is a separate task.
 
@@ -128,17 +136,30 @@ files, with the evidence attached, and let the user run it there rather than exe
 
 ## 6. Report
 
-In chat, give at most five proposals, strongest first. Each gets:
+Write the report as one self-contained HTML page at `<run dir>/retro.html` instead of a long chat
+message. Use inline CSS and inline SVG or CSS bars for charts, with no external scripts, stylesheets or
+fonts, so the page renders offline. Follow the reader's light or dark setting with
+`prefers-color-scheme`. The page has these sections, in order:
 
-* **Friction:** what keeps happening, in one sentence.
-* **Evidence:** two or more thread links, each with a short quote.
-* **Fix:** the repo, the file and the concrete change (or the script to add, or the follow-up skill and
-  target to run in that repo).
-* **Payoff:** what it saves: turns, corrections, failed runs or minutes.
+1. **Summary.** The main outcome, key stats (window, machines, threads, runs) and a bar chart of runs
+   by model.
+2. **Proposals.** At most five, numbered, strongest first. Each gets:
+   * **Friction:** what keeps happening, in one sentence.
+   * **Evidence:** two or more threads, each named by title with a short quote.
+   * **Fix:** the target repo, the file and the concrete change (or the script to add, or the
+     follow-up skill and target to run in that repo).
+   * **Payoff:** what it saves: turns, corrections, failed runs or minutes.
+3. **What went well and what went badly.** A few lines each.
+4. **Breakdowns.** Charts of runs by machine, delegations by role and model, why runs ended early, and
+   messages by project and thread.
+5. **Watching and coverage.** A table of the candidates that went to *watching*, then the machines
+   covered and the machines skipped, with why.
 
-Then add at most three lines of stats worth knowing, the machines skipped and why, and how many
-candidates went to *watching*. Ask one picker question per proposal: **apply**, **watch** or **reject**
-for a direct fix, and **accept**, **watch** or **reject** for a follow-up skill recommendation.
+In T3, show the page to the user with `html_preview` and then `html_render`. Outside T3, link the saved
+file. Keep the chat message short: one line that points to the report, plus each proposal's thread
+links when they help, because the rendered page cannot open them. Then ask one picker question per
+proposal: **apply**, **watch** or **reject** for a direct fix, and **accept**, **watch** or **reject**
+for a follow-up skill recommendation.
 
 ## 7. Apply and record
 
