@@ -48,7 +48,7 @@ If no agent started you and you delegate:
   * After a quota failure, T3 usually resumes the child itself once the reset passes, with a run that says "Continue where you left off". Resume it yourself (`t3_thread_send`) only if, a few minutes after the reset, `task_status` and `t3_thread_list` show no run started since the failure. Otherwise your message is a second "continue". If the failure reported no reset time, T3 won't resume the child, so resume it yourself once the quota is back.
   * Use `mode: "auto"` by default (so corrections steer a running turn), and `mode: "queue"` for a separate next task.
   * Clear stale queued sends with `t3_queue`, not `task_cancel`, which stops the child's current work and its delegates even when the task ID you pass already finished.
-* While work remains, run independent work beside a blocked stream. End a turn only with a tracked child running, a picker question open, the task done or a wake scheduled for a quota reset. Schedule a reset wake only when no provider with headroom can take the queued useful work.
+* While work remains, run independent work beside a blocked stream. End a turn only with a tracked child running, a picker question open, the task done or a wake scheduled for a quota reset. End it on a reset wake only when no provider with headroom can take the queued useful work.
 
 ## Delegated work
 

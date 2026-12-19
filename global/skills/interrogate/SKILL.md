@@ -16,7 +16,7 @@ The scope is what the user names. Otherwise it is the branch diff from its merge
 
 ## 2. Fan out
 
-In T3, spawn two workhorse adversaries from different families in isolated worktrees via `delegate_task` (`isolation: "worktree"`, picking models and effort from the Model selection in the user's global instructions, including a family other than the author's, and skipping scarce models unless the user asked). Outside T3, use the harness's native subagents in separate read-only probes or isolated scratch worktrees; if cross-family delegation is unavailable, say so and run a single-family adversarial pass.
+In T3, spawn two workhorse adversaries from different families in isolated worktrees via `delegate_task` (`isolation: "worktree"`). Pick their models and effort from the Model selection in the user's global instructions. Include a family other than the author's, and skip scarce models unless the user asked. Outside T3, use the harness's native subagents in separate read-only probes or isolated scratch worktrees; if cross-family delegation is unavailable, say so and run a single-family adversarial pass.
 
 Because T3's `isolation: "worktree"` checks out committed `HEAD`, uncommitted edits stay out of the worktrees. If uncommitted changes are in scope, include the patch in the brief and tell each adversary to apply it in its worktree (commit first only if the user approves).
 
