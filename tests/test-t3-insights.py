@@ -33,10 +33,12 @@ class Fixture:
         self.n += 1
         return str(self.n)
 
-    def thread(self, thread_id, parent=None, root=None):
-        lineage = {'parentThreadId': parent, 'rootThreadId': root}
+    def thread(self, thread_id, parent=None, root=None, model=None):
+        payload = {'lineage': {'parentThreadId': parent, 'rootThreadId': root}}
+        if model:
+            payload['modelSelection'] = {'model': model}
         self.db.execute('INSERT INTO orchestration_v2_projection_threads VALUES (?, ?, ?, NULL, ?)',
-                        (thread_id, 'p', thread_id, json.dumps({'lineage': lineage})))
+                        (thread_id, 'p', thread_id, json.dumps(payload)))
 
     def message(self, thread_id, role, text, at=IN, **payload):
         self.db.execute('INSERT INTO orchestration_v2_projection_messages VALUES (?, ?, NULL, ?, 0, ?, ?)',
@@ -102,11 +104,13 @@ class Extract(unittest.TestCase):
         self.fx.run('t', 'failed', reason='usage_limit')
         interrupted = self.fx.run('t', 'interrupted')
         self.fx.item('t', 'run_interrupt_request', {'message': 'Stopped by user'}, interrupted)
+        cancelled = self.fx.run('t', 'cancelled')
+        self.fx.item('t', 'system_notice', {'message': 'Cancelled after server restart'}, cancelled)
         _, digest = self.extract()
         reasons = [f['reason']['message'] for f in digest['failures']]
-        self.assertEqual(reasons, ['limit', 'Stopped by user'])
+        self.assertEqual(reasons, ['limit', 'Stopped by user', 'Cancelled after server restart'])
         self.assertEqual(digest['stats']['runs_by_model'], {
-            'prov m high': {'completed': 1, 'failed': 1, 'interrupted': 1},
+            'prov m high': {'completed': 1, 'failed': 1, 'interrupted': 1, 'cancelled': 1},
             'prov n high': {'completed': 1},
         })
         self.assertEqual(digest['deep_dive_candidates'][0]['thread'], 't')
@@ -116,6 +120,8 @@ class Extract(unittest.TestCase):
         self.fx.thread('child', parent='insights', root='insights')
         self.fx.thread('grandchild', parent='child', root='child')
         self.fx.thread('codex-run')
+        self.fx.thread('multi-read')
+        self.fx.thread('chained-read')
         self.fx.thread('t3-insights: gather worker-a')
         self.fx.thread('other')
         # Loaded before the window opens; the thread keeps running into it.
@@ -123,29 +129,42 @@ class Extract(unittest.TestCase):
                      at='2026-11-01T00:00:00.000Z')
         self.fx.item('codex-run', 'command_execution',
                      {'input': "/bin/bash -lc 'sed -n 1,200p ~/.agents/skills/t3-insights/SKILL.md'"})
-        threads = ('insights', 'child', 'grandchild', 'codex-run', 't3-insights: gather worker-a', 'other')
+        self.fx.item('multi-read', 'command_execution',
+                     {'input': 'cat ~/.agents/skills/t3-insights/SKILL.md ~/.agents/skills/prose/SKILL.md'})
+        self.fx.item('chained-read', 'command_execution',
+                     {'input': 'cat ~/.agents/skills/prose/SKILL.md && cat ~/.agents/skills/t3-insights/SKILL.md'})
+        threads = ('insights', 'child', 'grandchild', 'codex-run', 'multi-read', 'chained-read',
+                   't3-insights: gather worker-a', 'other')
         for thread_id in threads:
             self.fx.message(thread_id, 'user', thread_id, createdBy='user')
             self.fx.run(thread_id, 'failed')
         _, digest = self.extract()
         self.assertEqual([m['text'] for m in digest['human_messages']], ['other'])
         self.assertEqual([f['thread'] for f in digest['failures']], ['other'])
-        self.assertEqual(digest['machine']['excluded_threads'], 5)
+        self.assertEqual(digest['machine']['excluded_threads'], 7)
 
     def test_counts_skill_loads_and_delegations_across_harnesses(self):
         self.fx.thread('t')
+        self.fx.thread('native-child', parent='t', root='t', model='haiku')
         self.fx.item('t', 'dynamic_tool', {'toolName': 'Skill', 'input': {'skill': 'review'}})
         self.fx.item('t', 'dynamic_tool', {'toolName': 'skill', 'input': {'id': 'review'}})
         self.fx.item('t', 'dynamic_tool', {'toolName': 'Read', 'input': {'Path': '/u/.gemini/config/skills/review/SKILL.md'}})
-        self.fx.item('t', 'command_execution', {'input': 'cat ~/.agents/skills/review/SKILL.md'})
+        self.fx.item('t', 'command_execution',
+                     {'input': 'cat ~/.agents/skills/review/SKILL.md ~/.agents/skills/prose/SKILL.md'})
         self.fx.item('t', 'command_execution', {'input': 'wc -l global/skills/fleet/SKILL.md'})
         self.fx.item('t', 'dynamic_tool', {
             'toolName': 'mcp__t3-code__delegate_task',
             'input': {'role': 'review', 'target': {'model': 'cheap'}},
         })
+        self.fx.item('t', 'subagent', {
+            'origin': 'provider_native', 'driver': 'claudeAgent', 'childThreadId': 'native-child',
+        })
+        self.fx.item('t', 'subagent', {
+            'origin': 'app_owned', 'driver': 'codex', 'childThreadId': 't',
+        })
         _, digest = self.extract()
-        self.assertEqual(digest['stats']['skill_loads'], {'review': 4})
-        self.assertEqual(digest['stats']['delegations'], {'review -> cheap': 1})
+        self.assertEqual(digest['stats']['skill_loads'], {'review': 4, 'prose': 1})
+        self.assertEqual(digest['stats']['delegations'], {'review -> cheap': 1, 'native -> haiku': 1})
 
     def test_trims_to_size_keeping_recent_messages_and_failures(self):
         self.fx.thread('t')
@@ -153,7 +172,7 @@ class Extract(unittest.TestCase):
             at = f'2026-11-29T{hour}:00:00.000Z'
             self.fx.message('t', 'user', 'x' * 1500, at=at, createdBy='user')
             self.fx.db.execute('INSERT INTO orchestration_v2_projection_runs VALUES (?, ?, ?, ?, ?, ?)',
-                               (f'r{hour}', 't', 'prov', 'failed', at, '{}'))
+                               (f'r{hour}', 't', 'prov', 'failed', at, json.dumps({'modelSelection': {'model': 'm'}})))
         result, digest = self.extract('--max-chars', '3000')
         self.assertLessEqual(len(result.stdout), 3000)
         self.assertTrue(digest['human_messages'] and digest['failures'])
@@ -179,6 +198,16 @@ class Extract(unittest.TestCase):
         result, _ = self.extract()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('requested_at', result.stderr)
+
+    def test_fails_loudly_on_json_payload_schema_drift(self):
+        self.fx.thread('t')
+        self.fx.db.execute(
+            'INSERT INTO orchestration_v2_projection_messages VALUES (?, ?, NULL, ?, 0, ?, ?)',
+            ('m1', 't', 'user', IN, json.dumps({'body': 'renamed field', 'createdBy': 'user'})),
+        )
+        result, _ = self.extract()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('$.text', result.stderr)
 
 
 if __name__ == '__main__':

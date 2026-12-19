@@ -62,19 +62,22 @@ this one.
 * **Schema errors.** The extractor exits non-zero with `unsupported T3 schema` when T3's database changed.
   Report it for that machine and carry on with the others; fixing `extract.py` is a separate task.
 
-The digest holds every message the user typed (each with the tail of the assistant turn before it),
-failed, cancelled and interrupted runs with their reason, counts of runs by model and effort, tool calls,
-skill loads (including file reads of a `SKILL.md`), delegations by role and model, and the
-highest-friction threads. Threads that loaded `t3-insights` or carry its title prefix, and their
-descendants, are already excluded. Each record names its thread; `threads` gives the title, project and
-`t3-thread://` link.
+The digest includes user-typed messages (each with the tail of the prior assistant turn), failed,
+cancelled and interrupted runs with their reasons, and the highest-friction threads. Under `stats`, it
+counts runs by model and effort, tool calls, skill loads (including file reads of a `SKILL.md`), and
+delegations (both `delegate_task` roles and native subagents) by model. Threads that loaded `t3-insights`
+or carry its title prefix, along with their descendants, are already excluded. Each record names its
+thread, and `threads` provides the title, project and `t3-thread://` link.
 
 ## 3. Read the config first
 
-Before reading the digests, read what is already in place so you never propose what exists: the user's
-global agent instructions (such as `AGENTS.md` or `CLAUDE.md`), the list of installed skills and their
-descriptions, the project instruction file (`AGENTS.md` or `CLAUDE.md`) of each project the digests
-mention most, and the ledger (`~/.local/share/t3-insights/ledger.md`).
+Before reading the digests, read what is already in place so you never propose an existing rule or
+skill.
+
+* **Global instructions.** The user's global `AGENTS.md` or `CLAUDE.md`.
+* **Installed skills.** The list of installed skills and their descriptions.
+* **Project instructions.** The `AGENTS.md` or `CLAUDE.md` of each project the digests mention most.
+* **Ledger.** `~/.local/share/t3-insights/ledger.md`, if it exists.
 
 ## 4. Find candidates
 

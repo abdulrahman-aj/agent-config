@@ -32,7 +32,16 @@ SKILL = 't3-insights'
 FAILED = ('failed', 'cancelled', 'interrupted')
 # Harnesses without a skill tool (Codex) load a skill by reading its SKILL.md.
 SKILL_FILE = re.compile(r'skills/([\w.-]+)/SKILL\.md')
-READ_COMMAND = re.compile(r'(?:^|[;&|(\'"]\s*|\s)(?:cat|sed|head|less|bat|nl)\s[^;&|]*skills/([\w.-]+)/SKILL\.md')
+READ_SEG = re.compile(r'(?:^|[\s(\'"])(?:cat|sed|head|less|bat|nl)\s')
+SHELL_SEP = re.compile(r'&&|\|\||[;|\n]')
+# Payload keys expected inside payload_json when matching rows exist.
+REQUIRED_JSON = [
+    ('orchestration_v2_projection_messages', 'created_at', None, '$.text', True),
+    ('orchestration_v2_projection_messages', 'created_at', "role = 'user'", '$.createdBy', False),
+    ('orchestration_v2_projection_threads', None, None, '$.lineage', False),
+    ('orchestration_v2_projection_runs', 'requested_at', None, '$.modelSelection', True),
+    ('orchestration_v2_projection_turn_items', 'updated_at', "type = 'dynamic_tool'", '$.toolName', True),
+]
 
 
 def parse_time(value, base):
@@ -55,35 +64,73 @@ def clip(text, limit, keep='head'):
     return text[:limit] + ' […]' if keep == 'head' else '[…] ' + text[-limit:]
 
 
-def schema_problems(db):
+def schema_problems(db, window=None):
     problems = []
     for table, columns in REQUIRED.items():
         have = {row[1] for row in db.execute(f'PRAGMA table_info({table})')}
         if not have:
             problems.append(f'missing table {table}')
         problems += [f'missing column {table}.{c}' for c in columns if c not in have]
+    if problems:
+        return problems
+    for table, time_col, extra_where, path, require_all in REQUIRED_JSON:
+        base_clauses = [extra_where] if extra_where else []
+        scoped_clauses = list(base_clauses)
+        params = ()
+        if time_col and window:
+            scoped_clauses.append(f'{time_col} >= ? AND {time_col} < ?')
+            params = window
+        scoped_where = ' AND '.join(scoped_clauses) or '1=1'
+        has_scoped = db.execute(f'SELECT 1 FROM {table} WHERE {scoped_where} LIMIT 1', params).fetchone()
+        if has_scoped:
+            where, query_params = scoped_where, params
+        else:
+            where = ' AND '.join(base_clauses) or '1=1'
+            query_params = ()
+            if not db.execute(f'SELECT 1 FROM {table} WHERE {where} LIMIT 1').fetchone():
+                continue
+        if require_all:
+            missing = db.execute(
+                f'SELECT 1 FROM {table} WHERE ({where}) AND json_type(payload_json, ?) IS NULL LIMIT 1',
+                (*query_params, path),
+            ).fetchone()
+            if missing:
+                problems.append(f'missing json key {table}.payload_json:{path}')
+        else:
+            present = db.execute(
+                f'SELECT 1 FROM {table} WHERE ({where}) AND json_type(payload_json, ?) IS NOT NULL LIMIT 1',
+                (*query_params, path),
+            ).fetchone()
+            if not present:
+                problems.append(f'missing json key {table}.payload_json:{path}')
     return problems
 
 
-def skill_loaded(kind, tool, data):
-    """The skill a turn item loaded, if any, across Claude Code, OpenCode and Codex."""
+def skills_loaded(kind, tool, data):
+    """Skills a turn item loaded across Claude Code, OpenCode, Antigravity and Codex."""
     # json_extract returns an object input as JSON text but a command string as plain text.
     try:
         data = json.loads(data or '{}')
     except ValueError:
         pass
     if kind == 'command_execution':
-        match = READ_COMMAND.search(data if isinstance(data, str) else '')
-        return match and match.group(1)
+        if not isinstance(data, str):
+            return []
+        found = []
+        for segment in SHELL_SEP.split(data):
+            if READ_SEG.search(segment):
+                found.extend(SKILL_FILE.findall(segment))
+        return list(dict.fromkeys(found))
     if not isinstance(data, dict):
-        return None
+        return []
     if (tool or '').lower() == 'skill':
-        return data.get('skill') or data.get('id')
+        name = data.get('skill') or data.get('id')
+        return [name] if name else []
     if (tool or '').lower() in ('read', 'view'):
         path = data.get('path') or data.get('Path') or data.get('file_path') or data.get('filePath') or ''
         match = SKILL_FILE.search(path)
-        return match and match.group(1)
-    return None
+        return [match.group(1)] if match else []
+    return []
 
 
 def load_threads(db):
@@ -91,12 +138,16 @@ def load_threads(db):
     rows = db.execute(
         'SELECT t.thread_id, t.title, p.title, p.workspace_root,'
         " json_extract(t.payload_json, '$.lineage.parentThreadId'),"
-        " json_extract(t.payload_json, '$.lineage.rootThreadId')"
+        " json_extract(t.payload_json, '$.lineage.rootThreadId'),"
+        " json_extract(t.payload_json, '$.modelSelection.model')"
         ' FROM orchestration_v2_projection_threads t'
         ' LEFT JOIN projection_projects p ON p.project_id = t.project_id'
     )
-    for thread_id, title, project, root_dir, parent, root in rows:
-        threads[thread_id] = {'title': title, 'project': project or root_dir, 'parent': parent, 'root': root}
+    for thread_id, title, project, root_dir, parent, root, model in rows:
+        threads[thread_id] = {
+            'title': title, 'project': project or root_dir,
+            'parent': parent, 'root': root, 'model': model,
+        }
     return threads
 
 
@@ -115,7 +166,9 @@ def descendants(threads, seeds):
 def failure_reason(db, run_id):
     for kind, data in db.execute(
         "SELECT type, payload_json FROM orchestration_v2_projection_turn_items WHERE run_id = ?"
-        " AND type IN ('error', 'run_interrupt_request', 'run_interrupt_result')",
+        " AND type IN ('error', 'run_interrupt_request', 'run_interrupt_result', 'system_notice')"
+        " ORDER BY CASE type WHEN 'error' THEN 0 WHEN 'run_interrupt_request' THEN 1"
+        " WHEN 'run_interrupt_result' THEN 2 ELSE 3 END",
         (run_id,),
     ):
         data = json.loads(data)
@@ -132,9 +185,12 @@ def extract(db, since, until, environment_id, top):
 
     items = db.execute(
         "SELECT thread_id, type, json_extract(payload_json, '$.toolName'), json_extract(payload_json, '$.input'),"
-        " json_extract(payload_json, '$.input.role'), json_extract(payload_json, '$.input.target.model')"
+        " json_extract(payload_json, '$.input.role'), json_extract(payload_json, '$.input.target.model'),"
+        " json_extract(payload_json, '$.origin'), json_extract(payload_json, '$.driver'),"
+        " json_extract(payload_json, '$.childThreadId')"
         ' FROM orchestration_v2_projection_turn_items WHERE updated_at >= ? AND updated_at < ?'
-        " AND (type = 'dynamic_tool' OR (type = 'command_execution' AND payload_json LIKE '%SKILL.md%'))",
+        " AND (type IN ('dynamic_tool', 'subagent')"
+        " OR (type = 'command_execution' AND payload_json LIKE '%SKILL.md%'))",
         window,
     ).fetchall()
 
@@ -152,7 +208,7 @@ def extract(db, since, until, environment_id, top):
             ' AND payload_json LIKE ?',
             (f'%{SKILL}%',),
         )
-        if skill_loaded(kind, tool, data) == SKILL
+        if SKILL in skills_loaded(kind, tool, data)
     }
     excluded = descendants(threads, seeds)
 
@@ -228,12 +284,17 @@ def extract(db, since, until, environment_id, top):
     tools = Counter()
     skills = Counter()
     delegations = Counter()
-    for thread_id, kind, tool, data, role, target in items:
+    for thread_id, kind, tool, data, role, target, origin, driver, child_id in items:
         if thread_id in excluded:
             continue
-        skill = skill_loaded(kind, tool, data)
-        if skill:
+        for skill in skills_loaded(kind, tool, data):
             skills[skill] += 1
+        if kind == 'subagent':
+            # app_owned subagents already have a delegate_task dynamic_tool row with role/target.
+            if origin == 'provider_native':
+                model = threads.get(child_id, {}).get('model') or driver or 'inherited'
+                delegations[f'native -> {model}'] += 1
+            continue
         if kind != 'dynamic_tool' or not tool:
             continue
         tools[tool] += 1
@@ -347,7 +408,7 @@ def main():
     if not args.db.exists():
         sys.exit(f'extract: no T3 database at {args.db}')
     db = sqlite3.connect(f'file:{args.db}?mode=ro', uri=True)
-    problems = schema_problems(db)
+    problems = schema_problems(db, (iso(since), iso(until)))
     if problems:
         sys.exit('extract: unsupported T3 schema (update extract.py):\n  ' + '\n  '.join(problems))
 
