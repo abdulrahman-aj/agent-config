@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Behavior tests for home/.local/bin/agent-wait: real processes, exit codes only."""
 
+import contextlib
 import json
 import os
 import resource
@@ -12,6 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 AGENT_WAIT = os.path.join(os.path.dirname(__file__), "..", "home", ".local", "bin", "agent-wait")
 EXITED, BAD_INPUT, STALLED, JOB_FAILED, STILL_RUNNING = 0, 2, 3, 4, 124
@@ -24,6 +26,23 @@ while time.monotonic() < end:
     print("progress", flush=True)
     time.sleep(0.2)
 """
+
+# Runs agent-wait with module constants overridden from a JSON object, so timeout
+# paths are exercised without waiting out the production values.
+PATCHED = """
+import json, sys, types
+m = types.ModuleType("agent_wait")
+m.__file__ = sys.argv[1]
+exec(compile(open(m.__file__).read(), m.__file__, "exec"), m.__dict__)
+m.__dict__.update(json.loads(sys.argv[2]))
+sys.exit(m.main(sys.argv[3:]))
+"""
+
+
+def agent_wait(overrides=None):
+    if overrides is None:
+        return [sys.executable, AGENT_WAIT]
+    return [sys.executable, "-c", PATCHED, AGENT_WAIT, json.dumps(overrides)]
 
 
 def has_systemd_user():
@@ -57,11 +76,11 @@ class AgentWaitTest(unittest.TestCase):
             job.wait()
         self.tmp.cleanup()
 
-    def run_aw(self, *args, cwd=None, env=None):
-        return subprocess.run([sys.executable, AGENT_WAIT, *args],
+    def run_aw(self, *args, cwd=None, env=None, overrides=None):
+        return subprocess.run([*agent_wait(overrides), *args],
                               cwd=cwd, env=env, capture_output=True, text=True, timeout=60)
 
-    def start_job(self, *command, log=None, cwd=None, env=None):
+    def start_job(self, *command, log=None, cwd=None, env=None, overrides=None):
         """Start a job from its own process group, then kill that group.
 
         Simulates harnesses that kill the calling shell's process group when a
@@ -69,7 +88,7 @@ class AgentWaitTest(unittest.TestCase):
         """
         target = self.log if log is None else log
         launcher = subprocess.Popen(
-            [sys.executable, AGENT_WAIT, "start", target, "--", *command],
+            [*agent_wait(overrides), "start", target, "--", *command],
             cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, start_new_session=True)
         out, err = launcher.communicate(timeout=30)
@@ -173,7 +192,9 @@ class AgentWaitTest(unittest.TestCase):
             f"open({pid_file!r}, 'w').write(str(p.pid))\n"
             "time.sleep(60)\n"
         )
-        log = self.start_job(sys.executable, "-c", spawner)
+        # The descendant ignores SIGTERM, so stop waits out the scope's stop
+        # timeout before SIGKILL; shorten it from 5s to 1s.
+        log = self.start_job(sys.executable, "-c", spawner, overrides={"STOP_TIMEOUT": 1.0})
         deadline = time.monotonic() + 10
         while not os.path.exists(pid_file) and time.monotonic() < deadline:
             time.sleep(0.05)
@@ -220,11 +241,13 @@ class AgentWaitTest(unittest.TestCase):
 
     def test_old_supervisor_on_deleted_files_does_not_clobber_new_job_record(self):
         log = self.start_job("sh", "-c", "sleep 2")
+        pid1 = self.read_job(log)["pid"]
         os.unlink(log)
         os.unlink(log + ".job")
         log2 = self.start_job("sleep", "60", log=log)
         pid2 = self.read_job(log2)["pid"]
-        time.sleep(3)
+        # Once job 1's supervisor is gone, any write it would make has happened.
+        self.wait_until_gone(pid1)
         self.assertEqual(self.read_job(log2)["pid"], pid2)
         self.assertEqual(self.run_aw("wait", log2, "--max-seconds", "1").returncode, STILL_RUNNING)
 
@@ -244,11 +267,12 @@ class AgentWaitTest(unittest.TestCase):
 
     def test_timed_out_start_never_runs_command(self):
         # Fake systemd-run: passes the scopes_work probe, then delays past the
-        # 10s start deadline (even in a detached helper holding fd 3) before
-        # attempting to run --supervise.
+        # start deadline (shortened from 10s to 1s) in a detached helper holding
+        # fd 3 before running --supervise, and records when that run ends.
         fake_bin = os.path.join(self.tmp.name, "fake-bin")
         os.mkdir(fake_bin)
         marker = os.path.join(self.tmp.name, "ran")
+        supervised = os.path.join(self.tmp.name, "supervised")
         shim = os.path.join(fake_bin, "systemd-run")
         with open(shim, "w") as f:
             f.write(
@@ -259,15 +283,19 @@ class AgentWaitTest(unittest.TestCase):
                 "  if [ \"$1\" = \"--\" ]; then shift; break; fi\n"
                 "  shift\n"
                 "done\n"
-                "(sleep 11; exec \"$@\") &\n"
-                "sleep 12\n"
+                f"(sleep 2; \"$@\"; touch {supervised!r}) &\n"
+                "sleep 3\n"
             )
         os.chmod(shim, 0o755)
         env = dict(os.environ, PATH=f"{fake_bin}:{os.environ.get('PATH', '')}")
-        res = self.run_aw("start", self.log, "--", "sh", "-c", f"touch {marker}", env=env)
+        res = self.run_aw("start", self.log, "--", "sh", "-c", f"touch {marker}", env=env,
+                          overrides={"START_TIMEOUT": 1.0})
         self.assertEqual(res.returncode, JOB_FAILED)
-        # Wait past the delayed child's 11s wake-up to prove it aborted on fd 3 EOF.
-        time.sleep(2.5)
+        # Wait for the delayed --supervise to finish to prove it aborted on fd 3 EOF.
+        deadline = time.monotonic() + 10
+        while not os.path.exists(supervised) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(os.path.exists(supervised), "delayed supervisor never ran")
         self.assertFalse(os.path.exists(marker))
         self.assertEqual(self.run_aw("wait", self.log).returncode, BAD_INPUT)
 
@@ -519,5 +547,155 @@ class AgentWaitTest(unittest.TestCase):
                 self.assertEqual(self.run_aw(*call).returncode, BAD_INPUT)
 
 
+def flatten_ids(suite):
+    for test in suite:
+        if isinstance(test, unittest.TestSuite):
+            yield from flatten_ids(test)
+        else:
+            yield f"{type(test).__name__}.{test._testMethodName}"
+
+
+def processes_with_tmpdir(tmpdir):
+    entry = b"TMPDIR=" + os.fsencode(tmpdir)
+    for name in os.listdir("/proc"):
+        if name.isdigit():
+            with contextlib.suppress(OSError), open(f"/proc/{name}/environ", "rb") as f:
+                if entry in f.read().split(b"\0"):
+                    yield int(name)
+
+
+def kill_everything_under(tmpdir):
+    """SIGKILL the worker and every process it started, wherever it went.
+
+    Each process inherits the worker's unique TMPDIR in /proc/PID/environ, even
+    through setsid and systemd-run --scope, so this finds jobs whose record is
+    gone or tampered and launchers still starting. A transient scope ends once
+    its processes are gone. Only a matching process can start another, but a
+    scan can miss a child forked by a parent that exits mid-scan, so stop only
+    after two empty scans in a row.
+    """
+    empty = 0
+    for _ in range(100):
+        pids = list(processes_with_tmpdir(tmpdir))
+        for pid in pids:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+        empty = 0 if pids else empty + 1
+        if empty == 2:
+            return
+        time.sleep(0.1)
+
+
+def stop_scopes_under(root, settle):
+    """Stop scopes whose systemd-run was killed while registering them.
+
+    Such a scope can stay active with no tasks, so killing processes never
+    ends it. systemd-run names its command line, which holds a log path under
+    root, in the unit description. A launcher killed mid-start may register
+    its scope a moment later, so an unclean run checks again after a pause.
+    """
+    if not shutil.which("systemctl"):
+        return
+    for attempt in range(2 if settle else 1):
+        if attempt:
+            time.sleep(0.3)
+        res = subprocess.run(["systemctl", "--user", "list-units", "--type=scope", "--plain",
+                              "--no-legend", "--full", "agent-wait-*"],
+                             capture_output=True, text=True, timeout=30)
+        units = [line.split()[0] for line in res.stdout.splitlines() if root + "/" in line]
+        if units:
+            subprocess.run(["systemctl", "--user", "stop", *units], capture_output=True, timeout=30)
+
+
+def run_one(test_id, result_path):
+    """Run one test and write its outcome as JSON for the parallel runner."""
+    result = unittest.TextTestRunner(verbosity=2).run(
+        unittest.defaultTestLoader.loadTestsFromName(test_id, sys.modules[__name__]))
+    with open(result_path, "w") as f:
+        json.dump({"ok": result.wasSuccessful(), "skipped": len(result.skipped)}, f)
+    return 0 if result.wasSuccessful() else 1
+
+
+def run_in_parallel():
+    """Run every test at once, each in its own process.
+
+    Most tests spend their time waiting on real jobs, so running them together
+    bounds the suite by its slowest test. Separate processes keep each test's
+    forks, fds, signals and preexec_fn calls away from the others' threads.
+    Workers write output to a file rather than a pipe, because a detached job
+    that inherits a pipe would hold it open after the worker dies.
+    """
+    ids = list(flatten_ids(unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])))
+    script = os.path.abspath(__file__)
+    lock, workers, stopping = threading.Lock(), [], threading.Event()
+    timeout = 120
+
+    def run(test_id, root):
+        tmp = tempfile.mkdtemp(dir=root)
+        output, result_path = os.path.join(tmp, "output"), os.path.join(tmp, "result.json")
+        try:
+            with lock, open(output, "w") as out:
+                if stopping.is_set():
+                    return test_id, False, 0, "not run: interrupted"
+                # A session of its own, so a terminal's Ctrl-C reaches only the
+                # runner, which then kills and sweeps every worker.
+                worker = subprocess.Popen(
+                    [sys.executable, script, "--run-one", test_id, result_path],
+                    env=dict(os.environ, TMPDIR=tmp), stdin=subprocess.DEVNULL,
+                    stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+                workers.append(worker)
+            note = ""
+            try:
+                worker.wait(timeout)
+            except subprocess.TimeoutExpired:
+                note = f"\ntimed out after {timeout}s"
+        finally:
+            kill_everything_under(tmp)
+        worker.wait()
+        try:
+            with open(result_path) as f:
+                result = json.load(f)
+        except (OSError, ValueError):
+            result = {"ok": False, "skipped": 0}
+        with open(output, errors="replace") as f:
+            text = f.read() + note
+        return test_id, worker.returncode == 0 and result["ok"], result["skipped"], text
+
+    def interrupt(*_):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, interrupt)
+    started, results = time.monotonic(), None
+    with tempfile.TemporaryDirectory() as root:
+        try:
+            # The pool exits after every worker has finished and been swept.
+            with ThreadPoolExecutor(len(ids)) as pool:
+                futures = [pool.submit(run, test_id, root) for test_id in ids]
+                try:
+                    results = [future.result() for future in futures]
+                except BaseException:
+                    # Let the sweep finish rather than be cut short by a second signal.
+                    signal.signal(signal.SIGINT, signal.SIG_IGN)
+                    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+                    with lock:
+                        stopping.set()
+                        for worker in workers:
+                            worker.kill()
+                    raise
+        finally:
+            # Only a killed worker can leave a launcher mid-start.
+            stop_scopes_under(root, settle=results is None or not all(r[1] for r in results))
+
+    failed = [(test_id, text) for test_id, ok, _, text in results if not ok]
+    for test_id, text in failed:
+        print(f"{'=' * 70}\n{test_id}\n{text}", file=sys.stderr)
+    print(f"Ran {len(results)} tests in {time.monotonic() - started:.1f}s, {len(failed)} failed, "
+          f"{sum(skipped for _, _, skipped, _ in results)} skipped", file=sys.stderr)
+    return 1 if failed else 0
+
+
 if __name__ == "__main__":
-    unittest.main()
+    if sys.argv[1:2] == ["--run-one"]:
+        sys.exit(run_one(*sys.argv[2:4]))
+    # Other arguments (test names, -v) select the serial unittest runner.
+    sys.exit(run_in_parallel() if len(sys.argv) == 1 else unittest.main())
