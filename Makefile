@@ -20,9 +20,7 @@ install: check-prereqs
 check: check-prereqs
 	@test -d "$(TARGET)" || { \
 		echo "Target directory is missing: $(TARGET) (run make first)" >&2; exit 1; }
-	@bash scripts/link-shared.sh clean --check "$(TARGET)"
-	$(STOW) $(STOW_FLAGS) --simulate -R home
-	@bash scripts/link-shared.sh link --check "$(TARGET)"
+	@bash scripts/link-shared.sh check "$(TARGET)" $(STOW) $(STOW_FLAGS)
 
 test: check-prereqs
 	@bash tests/test-deploy.sh
