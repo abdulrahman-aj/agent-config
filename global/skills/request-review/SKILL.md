@@ -14,8 +14,8 @@ Model selection):
 * **Astra's work.** Opus reviews it.
 * **Neon's or other work.** Astra or Opus, whichever has quota, reviews it.
 
-Neon doesn't do routine reviews, so if no eligible reviewer has quota, schedule a wake for
-the earliest reset. Check YAGNI first.
+Neon doesn't do routine reviews unless the user asks, so if no eligible reviewer has quota,
+schedule a wake for the earliest reset. Check YAGNI first.
 
 ## Brief the reviewer
 

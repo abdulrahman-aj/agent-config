@@ -3,10 +3,6 @@
 TARGET ?= $(HOME)
 STOW ?= stow
 STOW_FLAGS := --no-folding -d . -t "$(TARGET)"
-ifeq ($(T3_SANDBOX),1)
-# The sandbox chooses its own agents. Its nightly mise upgrade would install all four.
-STOW_FLAGS += --ignore='^\.config/mise/conf\.d/agents\.toml$$'
-endif
 
 all: install
 
