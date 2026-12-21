@@ -48,6 +48,7 @@ If no agent started you and you delegate:
   * After a quota failure, T3 usually resumes the child itself once the reset passes, with a run that says "Continue where you left off". Resume it yourself (`t3_thread_send`) only if, a few minutes after the reset, `task_status` and `t3_thread_list` show no run started since the failure. Otherwise your message is a second "continue". If the failure reported no reset time, T3 won't resume the child, so resume it yourself once the quota is back.
   * Use `mode: "auto"` by default (so corrections steer a running turn), and `mode: "queue"` for a separate next task.
   * Clear stale queued sends with `t3_queue`, not `task_cancel`, which stops the child's current work and its delegates even when the task ID you pass already finished.
+  * On a constrained host such as a laptop, check `t3_environment_links` before heavy builds, VMs or long test suites, and delegate them to a reachable linked workstation when one is available.
 * While work remains, run independent work beside a blocked stream. End a turn only with a tracked child running, a picker question open, the task done or a wake scheduled for a quota reset. End it on a reset wake only when no provider with headroom can take the queued useful work.
 
 ## Delegated work
@@ -82,8 +83,3 @@ Before starting work on a scarce model, run `ai-usage --table <provider>` (claud
 Headroom left in a window at its reset is lost. Unless the user set a cap, spend expiring headroom on queued useful work before pausing.
 
 Never mention quota, cost or time pressure to a child, because it makes the child cut checks. Plan around quota yourself: order the work, and ask for findings to be written down as they're confirmed.
-
-# Heavy jobs
-* When `AGENT_HEAVY_JOBS=deny` or `T3_SANDBOX=1` is set, run heavy builds, VMs and tests through `heavy -- <command>` (see `heavy --help`), wrapped in `agent-wait` for long jobs.
-* If `heavy` refuses or reports that it couldn't start the job, don't run the job locally or SSH out. Report that it's blocked, and use `--allow-local` only with explicit authorization.
-* Before launching a VM, check available memory on the host that will run it, inside the same `heavy` command for routed jobs. Use the effective cgroup limit when one is set, because `free` can report the host's RAM inside a sandbox or container.
