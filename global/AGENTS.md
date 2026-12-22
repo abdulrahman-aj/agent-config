@@ -66,8 +66,8 @@ Use only the listed models. Pick by quota headroom and fit. Either workhorse can
 
 | Worker | Family | Model (harness) | Effort | Role | Quota |
 |---|---|---|---|---|---|
-| Astra 6.3 | GPT | `gpt-6.3-astra` (Codex) | `high` | Default workhorse | plentiful |
-| Opus 5.5 | Claude | `claude-opus-5-5` (Claude Code) | `high` | Alternative workhorse for independent judgment. Prefer for standalone prose and matters of taste. | plentiful |
+| Opus 5.6 | Claude | `claude-opus-5-6` (Claude Code) | `high` | Default workhorse. Prefer for standalone prose and matters of taste. | plentiful |
+| Astra 6.3 | GPT | `gpt-6.3-astra` (Codex) | `high` | Alternative workhorse for independent judgment | plentiful |
 | Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | High-leverage roles only: direction and optimization escalation (below) | scarce |
 | Muse Ember 1.1 | Muse | `opencode-go/muse-ember-1.1` (OpenCode) | `xhigh` | Swarms: many narrow checks in parallel, and blind reads. Leads only | cheap |
 | GLM 5.3 Flash | GLM | `opencode-go/glm-5.3-flash` (OpenCode) | `high` | Second swarm model, for independent reads beside Muse | cheap |
