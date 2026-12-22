@@ -2,7 +2,7 @@
   "$schema": "https://opencode.ai/config.json",
   "update": "disable",
   // Room kept free before auto-compaction: compacts at 40% of the window (~400k on 1M models).
-  // The default 15% lets Muse and GLM grow to ~850k.
+  // The default 15% lets Muse and DeepSeek grow to ~850k.
   "compaction": {
     "buffer": "60%"
   }
