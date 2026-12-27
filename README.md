@@ -54,7 +54,8 @@ Native directories remain real, so separately installed skills coexist.
 `~/.claude/settings.json` is plain JSON, so its reasons live here. It compacts at 400k (about 367k in practice)
 instead of the ~967k default, because every request re-reads the whole context, and pins the 1-hour prompt cache.
 Leave `subagentPromptCacheTtl` unset: T3 would apply it to delegate children, whose cache would then expire during
-build waits. Claude Code writes `/autocompact` and `/config` changes through the link into this repo, and under T3
+build waits. It keeps conversations for a year instead of 30 days, so that old threads can still be
+continued. Claude Code writes `/autocompact` and `/config` changes through the link into this repo, and under T3
 a change applies when T3 next starts the Claude process. Evidence:
 [PR #13](https://github.com/abdulrahman-aj/agent-config/pull/13).
 
