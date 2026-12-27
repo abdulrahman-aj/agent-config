@@ -8,8 +8,10 @@ description: Give a review that converges. Load before you review work, or when 
 * Judge the work against the brief's spec, the project's rules and every claim the work
   makes. Correct alternatives the brief lists must pass. Skip settled findings. Flag deleted
   comments and edits beyond the task. Never delegate.
-* On a re-check, judge only the new diff and whether it fixes the earlier findings. Still
-  rerun every mechanical check: tests, known failure cases and correct alternatives.
+* On a re-check, focus on the new diff and whether it fixes the earlier findings, and
+  still rerun every mechanical check: tests, known failure cases and correct alternatives.
+  Don't search beyond that, but any blocker or major you notice against the spec still
+  fails the work even if it predates the diff.
 
 ## Report
 

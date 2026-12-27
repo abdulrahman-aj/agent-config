@@ -44,7 +44,7 @@ If no agent started you and you delegate:
 * Load `request-review` before briefing a reviewer or acting on its findings.
 * **In T3:**
   * Send follow-ups and re-checks to the child that did the work (`t3_thread_send`), not a new `delegate_task`, so it keeps its context. This overrides T3's own rule.
-  * Never start a new child for work that a stalled or quota-failed child still holds; resume that child instead.
+  * Resume a stalled or quota-failed child instead of starting a new one for its work, unless the thread itself is broken (the same non-quota error returns after a resume). Before replacing a broken child, confirm it is stopped and won't auto-resume.
   * After a quota failure, T3 usually resumes the child itself once the reset passes, with a run that says "Continue where you left off". Resume it yourself (`t3_thread_send`) only if, a few minutes after the reset, `task_status` and `t3_thread_list` show no run started since the failure. Otherwise your message is a second "continue". If the failure reported no reset time, T3 won't resume the child, so resume it yourself once the quota is back.
   * Use `mode: "steer"` for corrections to a running turn (fall back to `"auto"` if it already ended), `mode: "queue"` for a separate next task, and `mode: "auto"` otherwise. If a send meant to steer returns `delivery: "queued"`, it sits unread until the turn ends; deliver it with `t3_queue` `promote_to_steer`.
   * Clear stale queued sends with `t3_queue`, not `task_cancel`, which stops the child's current work and its delegates even when the task ID you pass already finished.
