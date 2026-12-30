@@ -40,7 +40,7 @@ If no agent started you and you delegate:
 * Brief fully: how to verify, what is known and the open questions. For a long job, write the literal `agent-wait` steps. When the work adds or changes a test, check or rule, list the project's own solutions that must still pass.
 * Workers sign commits with their own model's trailer, never yours.
 * Start implementers and gates yourself. Never brief a worker to start them.
-* Run at most four Astra children, one Opus child and one Neon child at once. Cheap models may fan out, though a single deterministic script beats fanning out subagents for mechanical work.
+* Run at most four Astra children, one Opus child and one Neon child at once. Swarm models may fan out, though a single deterministic script beats fanning out subagents for mechanical work.
 * Load `request-review` before briefing a reviewer or acting on its findings.
 * **In T3:**
   * Send follow-ups and re-checks to the child that did the work (`t3_thread_send`), not a new `delegate_task`, so it keeps its context. This overrides T3's own rule.
@@ -69,7 +69,7 @@ Use only the listed models. Pick by quota headroom and fit. Astra is the default
 | Astra 6.3 | GPT | `gpt-6.3-astra` (Codex) | `high` | Default workhorse | plentiful |
 | Opus 5.6 | Claude | `claude-opus-5-6` (Claude Code) | `high` | Second workhorse: reviews of Astra, high-stakes architecture and design, and matters of taste | limited |
 | Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | High-leverage roles only: cold reads, second opinions and optimization escalation (below) | scarce |
-| Gemini Helium | Gemini | `gemini-helium` (Antigravity) | `default` | Fast research, scoped tasks, and swarms when OpenCode is out (shares Neon's quota) | cheap |
+| Gemini Helium | Gemini | `gemini-helium` (Antigravity) | `high` | Fast research and scoped tasks (not swarms; shares Neon's quota) | cheap |
 | Muse Ember 1.1 | Muse | `opencode-go/muse-ember-1.1` (OpenCode) | `xhigh` | Swarms: many narrow checks in parallel, and blind reads. Leads only | cheap |
 | DeepSeek V4.1 Flash 1214 | DeepSeek | `opencode-go/deepseek-v4.1-flash` (OpenCode) | `high` | Second swarm model, for independent reads beside Muse | cheap |
 
