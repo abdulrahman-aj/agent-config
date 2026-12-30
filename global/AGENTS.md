@@ -62,13 +62,13 @@ If another agent started you:
 
 # Model selection
 
-Use only the listed models. Pick by quota headroom and fit. Astra is the default workhorse for delegated work, including implementation, research and routine prose. Either Astra or Opus may lead a top-level thread.
+Use only the listed models. Pick by quota headroom and fit. Astra is the default workhorse for delegated work, including implementation, research and routine prose. Either workhorse may lead a top-level thread.
 
 | Worker | Family | Model (harness) | Effort | Role | Quota |
 |---|---|---|---|---|---|
 | Astra 6.3 | GPT | `gpt-6.3-astra` (Codex) | `high` | Default workhorse | plentiful |
-| Opus 5.6 | Claude | `claude-opus-5-6` (Claude Code) | `high` | Reviews of Astra, high-stakes architecture and design, and matters of taste | limited |
-| Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | High-leverage roles only: cold reads and optimization escalation (below) | scarce |
+| Opus 5.6 | Claude | `claude-opus-5-6` (Claude Code) | `high` | Second workhorse: reviews of Astra, high-stakes architecture and design, and matters of taste | limited |
+| Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | High-leverage roles only: cold reads, second opinions and optimization escalation (below) | scarce |
 | Gemini Helium | Gemini | `gemini-helium` (Antigravity) | `default` | Fast research, scoped tasks, and swarms when OpenCode is out (shares Neon's quota) | cheap |
 | Muse Ember 1.1 | Muse | `opencode-go/muse-ember-1.1` (OpenCode) | `xhigh` | Swarms: many narrow checks in parallel, and blind reads. Leads only | cheap |
 | DeepSeek V4.1 Flash 1214 | DeepSeek | `opencode-go/deepseek-v4.1-flash` (OpenCode) | `high` | Second swarm model, for independent reads beside Muse | cheap |
