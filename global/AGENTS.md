@@ -62,20 +62,20 @@ If another agent started you:
 
 # Model selection
 
-Use only the listed models. Pick by quota headroom and fit. Astra is the default workhorse for delegated work, including implementation, research and routine prose. Either workhorse may lead a top-level thread.
+Use only the listed models. Pick by quota headroom and fit. Either workhorse can lead a thread.
 
 | Worker | Family | Model (harness) | Effort | Role | Quota |
 |---|---|---|---|---|---|
 | Astra 6.3 | GPT | `gpt-6.3-astra` (Codex) | `high` | Default workhorse | plentiful |
 | Opus 5.6 | Claude | `claude-opus-5-6` (Claude Code) | `high` | Second workhorse: reviews of Astra, high-stakes architecture and design, and matters of taste | limited |
 | Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | High-leverage roles only: cold reads, second opinions and optimization escalation (below) | scarce |
-| Gemini Helium | Gemini | `gemini-helium` (Antigravity) | `high` | Fast research and scoped tasks (not swarms; shares Neon's quota) | cheap |
+| Gemini Helium | Gemini | `gemini-helium` (Antigravity) | `high` | Fast research and scoped tasks (shares Neon's quota) | cheap |
 | Muse Ember 1.1 | Muse | `opencode-go/muse-ember-1.1` (OpenCode) | `xhigh` | Swarms: many narrow checks in parallel, and blind reads. Leads only | cheap |
 | DeepSeek V4.1 Flash 1214 | DeepSeek | `opencode-go/deepseek-v4.1-flash` (OpenCode) | `high` | Second swarm model, for independent reads beside Muse | cheap |
 
 Neon's roles:
 
-* **Cold reads and second opinions.** The lead drafts or frames the options first. Opus handles primary architecture and design; call Neon when the user asks, or for a cold read or second opinion before locking in work costly to redo across a project or document.
+* **Cold reads and second opinions.** The lead drafts or frames the options first. Call Neon when the user asks, or for a cold read or second opinion before locking in work costly to redo across a project or document.
 * **Optimization escalation.** Escalate when Opus and Astra stall on a measurable target (about two rounds without gain), whether on performance or when tuning prompts, rules and skills.
 
 Before starting work on a limited or scarce model, run `ai-usage --table <provider>` (claude, codex, opencode-go or antigravity) to see its quota: percent used and reset time per window.
