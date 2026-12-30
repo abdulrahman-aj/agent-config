@@ -40,7 +40,7 @@ If no agent started you and you delegate:
 * Brief fully: how to verify, what is known and the open questions. For a long job, write the literal `agent-wait` steps. When the work adds or changes a test, check or rule, list the project's own solutions that must still pass.
 * Workers sign commits with their own model's trailer, never yours.
 * Start implementers and gates yourself. Never brief a worker to start them.
-* Run at most four Opus children, four Astra children and one Neon child at once. Cheap models may fan out, though a single deterministic script beats fanning out subagents for mechanical work.
+* Run at most four Astra children, one Opus child and one Neon child at once. Cheap models may fan out, though a single deterministic script beats fanning out subagents for mechanical work.
 * Load `request-review` before briefing a reviewer or acting on its findings.
 * **In T3:**
   * Send follow-ups and re-checks to the child that did the work (`t3_thread_send`), not a new `delegate_task`, so it keeps its context. This overrides T3's own rule.
@@ -62,23 +62,23 @@ If another agent started you:
 
 # Model selection
 
-Use only the listed models. Pick by quota headroom and fit. Either workhorse can lead the whole task, including design, orchestration and writing.
+Use only the listed models. Pick by quota headroom and fit. Astra is the default workhorse for delegated work, including implementation, research and routine prose. Either Astra or Opus may lead a top-level thread.
 
 | Worker | Family | Model (harness) | Effort | Role | Quota |
 |---|---|---|---|---|---|
-| Opus 5.6 | Claude | `claude-opus-5-6` (Claude Code) | `high` | Default workhorse. Prefer for standalone prose and matters of taste. | plentiful |
-| Astra 6.3 | GPT | `gpt-6.3-astra` (Codex) | `high` | Alternative workhorse for independent judgment | plentiful |
-| Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | High-leverage roles only: direction and optimization escalation (below) | scarce |
+| Astra 6.3 | GPT | `gpt-6.3-astra` (Codex) | `high` | Default workhorse | plentiful |
+| Opus 5.6 | Claude | `claude-opus-5-6` (Claude Code) | `high` | Reviews of Astra, high-stakes architecture and design, and matters of taste | limited |
+| Gemini 4 Neon | Gemini | `gemini-4-neon` (Antigravity) | `high` | High-leverage roles only: cold reads and optimization escalation (below) | scarce |
+| Gemini Helium | Gemini | `gemini-helium` (Antigravity) | `default` | Fast research, scoped tasks, and swarms when OpenCode is out (shares Neon's quota) | cheap |
 | Muse Ember 1.1 | Muse | `opencode-go/muse-ember-1.1` (OpenCode) | `xhigh` | Swarms: many narrow checks in parallel, and blind reads. Leads only | cheap |
 | DeepSeek V4.1 Flash 1214 | DeepSeek | `opencode-go/deepseek-v4.1-flash` (OpenCode) | `high` | Second swarm model, for independent reads beside Muse | cheap |
-| Haiku 5.5 | Claude | `claude-haiku-5-5` (Claude Code) | `medium` | Research, scoped tasks, and swarms when OpenCode is out | cheap |
 
 Neon's roles:
 
-* **Direction.** The lead drafts or frames the options first. Call Neon when the user asks, or before locking in work costly to redo across a project or document (architecture, top-level structure, real alternatives or a cold read).
+* **Cold reads and second opinions.** The lead drafts or frames the options first. Opus handles primary architecture and design; call Neon when the user asks, or for a cold read or second opinion before locking in work costly to redo across a project or document.
 * **Optimization escalation.** Escalate when Opus and Astra stall on a measurable target (about two rounds without gain), whether on performance or when tuning prompts, rules and skills.
 
-Before starting work on a scarce model, run `ai-usage --table <provider>` (claude, codex, opencode-go or antigravity) to see its quota: percent used and reset time per window.
+Before starting work on a limited or scarce model, run `ai-usage --table <provider>` (claude, codex, opencode-go or antigravity) to see its quota: percent used and reset time per window.
 
 Headroom left in a window at its reset is lost. Unless the user set a cap, spend expiring headroom on queued useful work before pausing.
 
