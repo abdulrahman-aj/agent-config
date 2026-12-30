@@ -11,7 +11,7 @@ A model from a family other than the author's reviews the work (the Family colum
 Model selection):
 
 * **Claude work.** Astra reviews it.
-* **Astra's work.** Opus reviews it.
+* **GPT work.** Opus reviews it.
 * **Gemini or other work.** Astra reviews it, or Opus if Astra lacks quota.
 
 Neon doesn't do routine reviews unless the user asks, so if no eligible reviewer has quota,
